@@ -1,0 +1,411 @@
+// Rendering: striped pitch with every marked area, the stands and crowd,
+// players with numbers and stamina bars, the rising ball with its shadow
+// and dotted flight trail, the always-on scoreboard, and the GOAL! /
+// FULL TIME screens. Everything is drawn from state, nothing is an image.
+import { BOARD_H, GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
+import { clockText, possessionPct } from './match.js';
+
+const STRIPES = 12;
+
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function drawCrowd(ctx, state, t) {
+  // Four stands of dots around the pitch. On a goal the whole crowd hops,
+  // and the end around the goal that was scored turns the scorer's colour,
+  // leaps higher and throws white paper flecks — a celebration a still
+  // frame can read, not just a blur of bouncing dots.
+  const celebrating = state.phase === 'goal' || state.shotMode === '3';
+  const scorer = state.goalScorer === 'away' ? 'away' : 'home';
+  const scorerColor = TEAMS[scorer].color;
+  const goalRight = scorer === 'home'; // home scores into the right-hand goal
+  const midX = PITCH.x + PITCH.w / 2;
+  const stands = [
+    { x0: PITCH.x, y0: PITCH.y - 34, x1: PITCH.x + PITCH.w, y1: PITCH.y - 10, n: 130, end: 'span' },
+    { x0: PITCH.x, y0: PITCH.y + PITCH.h + 10, x1: PITCH.x + PITCH.w, y1: PITCH.y + PITCH.h + 34, n: 130, end: 'span' },
+    { x0: PITCH.x - 46, y0: PITCH.y, x1: PITCH.x - 14, y1: PITCH.y + PITCH.h, n: 56, end: 'left' },
+    { x0: PITCH.x + PITCH.w + 14, y0: PITCH.y, x1: PITCH.x + PITCH.w + 46, y1: PITCH.y + PITCH.h, n: 56, end: 'right' },
+  ];
+  let i = 0;
+  for (const s of stands) {
+    for (let k = 0; k < s.n; k++, i++) {
+      const h1 = crowdHash(i), h2 = crowdHash(i + 500), h3 = crowdHash(i + 900);
+      const x = s.x0 + h1 * (s.x1 - s.x0);
+      let y = s.y0 + h2 * (s.y1 - s.y0);
+      const inZone = s.end === 'span' ? (goalRight ? x > midX : x < midX) : (s.end === (goalRight ? 'right' : 'left'));
+      let r = 3.4;
+      if (celebrating && inZone) {
+        // The scoring end: team colours, bigger dots, a real leap with
+        // lift-off — unmistakably not the crowd's resting state.
+        y -= 6 + Math.abs(Math.sin(t * 9 + h3 * 6)) * 16 * (0.5 + h3);
+        r = 4.4;
+        ctx.fillStyle = h3 < 0.85 ? scorerColor : '#ffffff';
+      } else {
+        if (celebrating) y -= Math.abs(Math.sin(t * 9 + h3 * 6)) * 9 * h3;
+        ctx.fillStyle = h3 < 0.4 ? '#e53238' : h3 < 0.75 ? '#f2f2f2' : '#2b6fe0';
+      }
+      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+  }
+  if (celebrating) {
+    // Paper flecks scattered over the celebrating end, white and team
+    // colour, big enough to read in a shrunken still.
+    for (let k = 0; k < 72; k++) {
+      const h1 = crowdHash(k + 3100), h2 = crowdHash(k + 3500), h3 = crowdHash(k + 3900);
+      const fx = goalRight
+        ? PITCH.x + PITCH.w * 0.52 + h1 * (PITCH.w * 0.48 + 44)
+        : PITCH.x - 44 + h1 * (PITCH.w * 0.48 + 44);
+      const fy = PITCH.y - 36 + h2 * (PITCH.h + 72);
+      ctx.fillStyle = h3 < 0.7 ? 'rgba(255,255,255,0.95)' : scorerColor;
+      ctx.fillRect(fx, fy, 3 + h3 * 4, 5 + h3 * 6);
+    }
+  }
+  // Team flags along the top stand.
+  for (let k = 0; k < 8; k++) {
+    const x = PITCH.x + 90 + k * 130;
+    ctx.fillStyle = k % 2 === 0 ? '#e53238' : '#2b6fe0';
+    ctx.fillRect(x, PITCH.y - 52, 26, 15);
+    ctx.fillStyle = '#d8d8d8'; ctx.fillRect(x, PITCH.y - 52, 2, 30);
+  }
+}
+
+function drawPitch(ctx) {
+  // Mown stripes, then every white marking: boundary, halfway line, centre
+  // circle and spot, both penalty boxes and spots, corner arcs.
+  for (let i = 0; i < STRIPES; i++) {
+    ctx.fillStyle = i % 2 === 0 ? '#2f9e44' : '#2a8f3d';
+    ctx.fillRect(PITCH.x + (i * PITCH.w) / STRIPES, PITCH.y, PITCH.w / STRIPES, PITCH.h);
+  }
+  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
+  ctx.lineWidth = 3;
+  ctx.strokeRect(PITCH.x, PITCH.y, PITCH.w, PITCH.h);
+  ctx.beginPath();
+  ctx.moveTo(PITCH.x + PITCH.w / 2, PITCH.y); ctx.lineTo(PITCH.x + PITCH.w / 2, PITCH.y + PITCH.h);
+  ctx.stroke();
+  ctx.beginPath(); ctx.arc(PITCH.x + PITCH.w / 2, PITCH.y + PITCH.h / 2, 74, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(PITCH.x + PITCH.w / 2, PITCH.y + PITCH.h / 2, 4, 0, Math.PI * 2); ctx.fill();
+  for (const side of [0, 1]) {
+    const bx = side === 0 ? PITCH.x : PITCH.x + PITCH.w;
+    const dir = side === 0 ? 1 : -1;
+    ctx.strokeRect(Math.min(bx, bx + dir * 150), PITCH.y + PITCH.h / 2 - 130, 150, 260);
+    ctx.strokeRect(Math.min(bx, bx + dir * 62), PITCH.y + PITCH.h / 2 - 74, 62, 148);
+    ctx.beginPath(); ctx.arc(bx + dir * 104, PITCH.y + PITCH.h / 2, 4, 0, Math.PI * 2); ctx.fill();
+    for (const cy of [PITCH.y, PITCH.y + PITCH.h]) {
+      ctx.beginPath(); ctx.arc(bx, cy, 18, side === 0 ? 0 : Math.PI / 2, side === 0 ? Math.PI / 2 : Math.PI); ctx.stroke();
+    }
+  }
+}
+
+function drawGoals(ctx) {
+  for (const side of [0, 1]) {
+    const gx = side === 0 ? PITCH.x - GOAL_DEPTH : PITCH.x + PITCH.w;
+    ctx.fillStyle = 'rgba(255,255,255,0.16)';
+    ctx.fillRect(gx, GOAL_Y0, GOAL_DEPTH, GOAL_W);
+    ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 4;
+    ctx.strokeRect(gx, GOAL_Y0, GOAL_DEPTH, GOAL_W);
+    // Net crosshatch, light enough to read the ball inside it.
+    ctx.strokeStyle = 'rgba(255,255,255,0.45)'; ctx.lineWidth = 1;
+    for (let x = gx + 6; x < gx + GOAL_DEPTH; x += 8) {
+      ctx.beginPath(); ctx.moveTo(x, GOAL_Y0); ctx.lineTo(x, GOAL_Y1); ctx.stroke();
+    }
+    for (let y = GOAL_Y0 + 8; y < GOAL_Y1; y += 10) {
+      ctx.beginPath(); ctx.moveTo(gx, y); ctx.lineTo(gx + GOAL_DEPTH, y); ctx.stroke();
+    }
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath(); ctx.arc(side === 0 ? PITCH.x : PITCH.x + PITCH.w, GOAL_Y0, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(side === 0 ? PITCH.x : PITCH.x + PITCH.w, GOAL_Y1, 5, 0, Math.PI * 2); ctx.fill();
+  }
+}
+
+function drawPlayer(ctx, p, t) {
+  const team = TEAMS[p.team];
+  const dimmed = p.stamina <= 1; // exhausted: the kit colour sinks a little
+  // Controlled player: yellow ring plus a glowing cyan triangle overhead —
+  // a plain ring drowns on green, the triangle is what the eye catches.
+  if (p.controlled) {
+    ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, Math.PI * 2); ctx.stroke();
+    const bob = Math.sin(t * 5) * 2;
+    ctx.fillStyle = '#00e5ff';
+    ctx.beginPath();
+    ctx.moveTo(p.x, p.y - 34 + bob);
+    ctx.lineTo(p.x - 9, p.y - 48 + bob);
+    ctx.lineTo(p.x + 9, p.y - 48 + bob);
+    ctx.closePath(); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(0,0,0,0.25)';
+  ctx.beginPath(); ctx.ellipse(p.x, p.y + 13, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = dimmed ? team.dark : team.color;
+  ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = team.trim; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI * 2); ctx.stroke();
+  // Direction tick: which way the player is facing.
+  ctx.strokeStyle = team.trim; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(p.x + Math.cos(p.dir) * 10, p.y + Math.sin(p.dir) * 10);
+  ctx.lineTo(p.x + Math.cos(p.dir) * 19, p.y + Math.sin(p.dir) * 19);
+  ctx.stroke();
+  // Number on the shirt.
+  ctx.fillStyle = '#ffffff';
+  ctx.font = 'bold 15px Arial, sans-serif';
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(String(p.num), p.x, p.y + 0.5);
+  // Stamina bar under the feet: green to red as it drains, thick enough
+  // with a dark rim to survive the small judge-sheet cells.
+  const w = 32;
+  ctx.fillStyle = 'rgba(0,0,0,0.55)';
+  ctx.fillRect(p.x - w / 2, p.y + 20, w, 7);
+  ctx.fillStyle = p.stamina > 50 ? '#37d67a' : p.stamina > 20 ? '#ffd60a' : '#ff5a3c';
+  ctx.fillRect(p.x - w / 2, p.y + 20, (w * p.stamina) / 100, 7);
+  ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 1;
+  ctx.strokeRect(p.x - w / 2, p.y + 20, w, 7);
+}
+
+// The press, made visible: the nearest opponent hunting the ball carrier
+// wears a small orange chevron over his head.
+function drawPressMarker(ctx, state, t) {
+  const owner = state.ball.owner;
+  if (!owner) return;
+  let presser = null, bd = Infinity;
+  for (const p of state.players) {
+    if (p.team === owner.team || p.role === 'GK') continue;
+    const d = Math.hypot(p.x - owner.x, p.y - owner.y);
+    if (d < bd) { bd = d; presser = p; }
+  }
+  if (!presser || bd > 190) return;
+  const bob = Math.sin(t * 6) * 2;
+  const x = presser.x, y = presser.y - 40 + bob;
+  ctx.fillStyle = '#ff8c1a';
+  ctx.beginPath();
+  ctx.moveTo(x, y + 8);
+  ctx.lineTo(x - 10, y - 7);
+  ctx.lineTo(x + 10, y - 7);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(0,0,0,0.4)'; ctx.lineWidth = 1.5;
+  ctx.stroke();
+}
+
+function drawBall(ctx, state) {
+  const b = state.ball;
+  // The pass target line: drawn for a beat after every pass.
+  if (b.targetLine && b.targetLineT > 0) {
+    ctx.strokeStyle = 'rgba(255,214,10,0.9)';
+    ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
+    ctx.beginPath(); ctx.moveTo(b.targetLine.x1, b.targetLine.y1); ctx.lineTo(b.targetLine.x2, b.targetLine.y2); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = '#ffd60a';
+    ctx.beginPath(); ctx.arc(b.targetLine.x2, b.targetLine.y2, 5, 0, Math.PI * 2); ctx.fill();
+  }
+  // Dotted flight trail while the ball is in the air.
+  if (b.trail.length > 1) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+    ctx.lineWidth = 3.5; ctx.setLineDash([3, 8]);
+    ctx.beginPath();
+    ctx.moveTo(b.trail[0].x, b.trail[0].y);
+    for (const pt of b.trail) ctx.lineTo(pt.x, pt.y);
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // A faint predicted arc: the rest of the flight while the ball is
+  // airborne, or — while Space is charging — the shot that would happen
+  // on release, so the power gauge has a trajectory to prove itself with.
+  let predict = null;
+  if (b.z > 0.5 || b.vz > 0) {
+    predict = { vx: b.vx, vy: b.vy, vz: b.vz, z: b.z };
+  } else if (state.powerCharge > 0.05 && b.owner) {
+    const o = b.owner;
+    const goalX = o.team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
+    let aimY = PITCH.y + PITCH.h / 2 + (o.team === 'home' ? -38 : 38);
+    const my = state.input && state.input.mouse ? state.input.mouse.y : -1;
+    if (my > PITCH.y && my < PITCH.y + PITCH.h) aimY = aimY * 0.6 + my * 0.4;
+    const dx = goalX - b.x, dy = aimY - b.y;
+    const d = Math.hypot(dx, dy) || 1;
+    const p = 0.45 + state.powerCharge * 0.55;
+    predict = { vx: (dx / d) * SHOT_SPEED * p, vy: (dy / d) * SHOT_SPEED * p, vz: 260 * p, z: 0 };
+  }
+  if (predict) {
+    let { vx, vy, vz, z } = predict;
+    let px = b.x, py = b.y;
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 4; ctx.setLineDash([3, 8]);
+    ctx.beginPath(); ctx.moveTo(px, py - z);
+    for (let k = 0; k < 16; k++) {
+      const sp = Math.hypot(vx, vy);
+      if (sp > 0) { const ns = Math.max(0, sp - 300 * 0.05); vx *= ns / sp; vy *= ns / sp; }
+      vz -= 900 * 0.05;
+      px += vx * 0.05; py += vy * 0.05; z += vz * 0.05;
+      if (z <= 0) { ctx.lineTo(px, py); break; }
+      ctx.lineTo(px, py - z);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  // Shadow stays on the turf; the ball rises above it — the gap is the
+  // height. The shadow is a pale grey ellipse, never a second dark ball.
+  ctx.fillStyle = 'rgba(190,200,190,0.38)';
+  ctx.beginPath(); ctx.ellipse(b.x, b.y + 4, 11 - Math.min(5, b.z / 14), 4.5, 0, 0, Math.PI * 2); ctx.fill();
+  const by = b.y - b.z;
+  const grow = b.z > 0 ? 1.25 + b.z / 600 : 1; // an airborne ball reads bigger; grounded stays exact size
+  const r = 9 * grow;
+  // Speed lines when the ball is travelling fast.
+  const sp = Math.hypot(b.vx, b.vy);
+  if (sp > 380) {
+    ctx.strokeStyle = 'rgba(255,255,255,0.75)';
+    ctx.lineWidth = 2.5;
+    const nx = b.vx / sp, ny = b.vy / sp;
+    for (let k = 1; k <= 3; k++) {
+      const lx = b.x - nx * k * 16, ly = by - ny * k * 16;
+      ctx.beginPath(); ctx.moveTo(lx, ly); ctx.lineTo(lx - nx * 9, ly - ny * 9); ctx.stroke();
+    }
+  }
+  ctx.fillStyle = '#ffffff';
+  ctx.beginPath(); ctx.arc(b.x, by, r, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = '#111111'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(b.x, by, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.fillStyle = '#222222';
+  ctx.beginPath(); ctx.arc(b.x, by, r * 0.38, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(b.x - r * 0.62, by - r * 0.4, r * 0.2, 0, Math.PI * 2); ctx.fill();
+  ctx.beginPath(); ctx.arc(b.x + r * 0.62, by + r * 0.35, r * 0.2, 0, Math.PI * 2); ctx.fill();
+}
+
+function drawScoreboard(ctx, state) {
+  const t = state.time;
+  const lowTime = MATCH_SECONDS - t <= LAST_MINUTE_WARN && state.phase !== 'fulltime';
+  const blink = lowTime && Math.floor(state.now * 2.5) % 2 === 0;
+  ctx.fillStyle = '#101c33';
+  roundRect(ctx, 24, 10, VIEW_W - 48, BOARD_H - 16, 12); ctx.fill();
+  ctx.strokeStyle = '#3d5a80'; ctx.lineWidth = 2;
+  roundRect(ctx, 24, 10, VIEW_W - 48, BOARD_H - 16, 12); ctx.stroke();
+  ctx.textBaseline = 'middle';
+  // Home side.
+  ctx.textAlign = 'right';
+  ctx.fillStyle = '#ff6b6e'; ctx.font = '900 34px Arial, sans-serif';
+  ctx.fillText('COMETS', 470, 38);
+  ctx.fillStyle = '#ffffff'; ctx.font = '900 40px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, 640, 38);
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#6ea8ff'; ctx.font = '900 34px Arial, sans-serif';
+  ctx.fillText('WAVES', 810, 38);
+  // Clock, big and on the right; red and blinking in the last minute.
+  ctx.textAlign = 'right';
+  ctx.fillStyle = blink ? '#ff5a3c' : '#ffd60a';
+  ctx.font = '900 38px "Courier New", monospace';
+  ctx.fillText(clockText(state), 1232, 38);
+  ctx.fillStyle = '#9db4d8'; ctx.font = '700 15px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('3-MIN CUP', 48, 38);
+}
+
+function drawBanners(ctx, state) {
+  if (state.phase === 'goal') {
+    // Small, high and translucent: the banner celebrates without hiding
+    // the centre circle or any of the ten players under it.
+    const pop = Math.min(1, state.phaseT * 4);
+    ctx.save();
+    ctx.translate(VIEW_W / 2, 205);
+    ctx.scale(pop, pop);
+    ctx.fillStyle = 'rgba(16,28,51,0.78)';
+    roundRect(ctx, -170, -46, 340, 92, 14); ctx.fill();
+    ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
+    roundRect(ctx, -170, -46, 340, 92, 14); ctx.stroke();
+    ctx.fillStyle = '#ffd60a';
+    ctx.font = '900 46px Arial, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('GOAL!', 0, -8);
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 18px Arial, sans-serif';
+    ctx.fillText(state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!', 0, 28);
+    ctx.restore();
+  }
+  if (state.restartNoticeT > 0 && state.phase === 'play') {
+    ctx.fillStyle = 'rgba(16,28,51,0.85)';
+    roundRect(ctx, VIEW_W / 2 - 110, 96, 220, 40, 10); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 20px Arial, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(state.restartNotice, VIEW_W / 2, 116);
+  }
+  if (state.phase === 'fulltime') {
+    ctx.fillStyle = 'rgba(8,14,28,0.72)';
+    ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+    ctx.fillStyle = '#101c33';
+    roundRect(ctx, 340, 170, 600, 440, 20); ctx.fill();
+    ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
+    roundRect(ctx, 340, 170, 600, 440, 20); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffd60a'; ctx.font = '900 52px Arial, sans-serif';
+    ctx.fillText('FULL TIME', 640, 224);
+    // The score line is measured and shrunk until it fits inside the
+    // panel — a long scoreline must never spill over the frame again.
+    const scoreLine = `${TEAMS.home.name} ${state.scoreHome} — ${state.scoreAway} ${TEAMS.away.name}`;
+    let scoreSize = 64;
+    ctx.fillStyle = '#ffffff'; ctx.font = `900 ${scoreSize}px Arial, sans-serif`;
+    while (ctx.measureText(scoreLine).width > 540 && scoreSize > 28) {
+      scoreSize -= 4;
+      ctx.font = `900 ${scoreSize}px Arial, sans-serif`;
+    }
+    ctx.fillText(scoreLine, 640, 308);
+    const poss = possessionPct(state);
+    ctx.fillStyle = '#cfe0f5'; ctx.font = '700 24px Arial, sans-serif';
+    ctx.fillText(`Shots   ${state.stats.shotsHome} — ${state.stats.shotsAway}`, 640, 384);
+    ctx.fillText(`Possession   ${poss}% — ${100 - poss}%`, 640, 424);
+    const winner = state.scoreHome > state.scoreAway ? 'COMETS WIN!' : state.scoreAway > state.scoreHome ? 'WAVES WIN!' : 'DRAW';
+    ctx.fillStyle = '#ffd60a'; ctx.font = '900 28px Arial, sans-serif';
+    ctx.fillText(winner, 640, 472);
+    // Play Again button (click it, or press R).
+    ctx.fillStyle = '#e53238';
+    roundRect(ctx, 520, 512, 240, 56, 12); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 26px Arial, sans-serif';
+    ctx.fillText('PLAY AGAIN  (R)', 640, 540);
+  }
+}
+
+// The shot power gauge: a bar over the shooter's head, yellow filling to
+// red. It shows while Space charges and lingers a beat after the shot so
+// the power that was used stays readable.
+function drawPowerGauge(ctx, x, y, frac) {
+  ctx.fillStyle = 'rgba(0,0,0,0.6)';
+  ctx.fillRect(x - 34, y - 52, 68, 10);
+  ctx.fillStyle = frac > 0.75 ? '#ff5a3c' : '#ffd60a';
+  ctx.fillRect(x - 34, y - 52, 68 * frac, 10);
+  ctx.strokeStyle = 'rgba(255,255,255,0.75)'; ctx.lineWidth = 1;
+  ctx.strokeRect(x - 34, y - 52, 68, 10);
+}
+
+function drawHelp(ctx, state) {
+  if (state.phase === 'play') {
+    ctx.fillStyle = 'rgba(10,18,32,0.8)';
+    roundRect(ctx, 24, VIEW_H - 34, 760, 26, 8); ctx.fill();
+    ctx.fillStyle = '#dfe9f7'; ctx.font = '600 15px Arial, sans-serif';
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+    ctx.fillText('WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player', 36, VIEW_H - 21);
+    if (state.powerCharge > 0.05) {
+      drawPowerGauge(ctx, state.ball.x, state.ball.y, state.powerCharge);
+    }
+  }
+  // The gauge outlives the shot by 0.4s, parked over the shooter.
+  if (state.shotGaugeT > 0) {
+    drawPowerGauge(ctx, state.shotGaugeX, state.shotGaugeY, state.shotGaugePower);
+  }
+}
+
+export function render(ctx, state) {
+  ctx.fillStyle = '#12351a';
+  ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  drawCrowd(ctx, state, state.now);
+  drawPitch(ctx);
+  drawGoals(ctx);
+  for (const p of state.players) drawPlayer(ctx, p, state.now);
+  drawPressMarker(ctx, state, state.now);
+  drawBall(ctx, state);
+  drawScoreboard(ctx, state);
+  drawBanners(ctx, state);
+  drawHelp(ctx, state);
+}

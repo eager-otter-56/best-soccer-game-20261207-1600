@@ -1,0 +1,59 @@
+// Pocket Pitch: 3-Minute Cup — pitch dimensions, match rules and team definitions.
+// Every number the rest of the game shares lives here so a balance tweak is one edit.
+export const VIEW_W = 1280;
+export const VIEW_H = 800;
+
+// The scoreboard bar occupies the top of the canvas; the pitch sits below it.
+export const BOARD_H = 72;
+export const PITCH = { x: 88, y: 104, w: 1104, h: 596 };
+export const GOAL_W = 150; // goal-mouth height along the goal line
+export const GOAL_DEPTH = 30;
+export const GOAL_Y0 = PITCH.y + PITCH.h / 2 - GOAL_W / 2;
+export const GOAL_Y1 = PITCH.y + PITCH.h / 2 + GOAL_W / 2;
+export const GOAL_CY = PITCH.y + PITCH.h / 2;
+
+export const MATCH_SECONDS = 180; // one 3-minute half, no halves
+export const LAST_MINUTE_WARN = 60; // clock turns red and blinks under 60s left
+
+export const BALL_R = 9;
+export const PLAYER_R = 16;
+// Ball friction is mostly linear so a pass ends with a clean stop instead of
+// floating forever, plus a minimum roll speed so it never crawls to a halt.
+export const BALL_FRICTION = 300; // px/s^2 linear decel
+export const BALL_MIN_ROLL = 55; // below this speed the ball stops dead
+export const BALL_MAX_SPEED = 900;
+
+export const TEAMS = {
+  home: { key: 'home', name: 'COMETS', short: 'COM', color: '#e53238', dark: '#8f1d20', trim: '#ffffff', attack: 1 },
+  away: { key: 'away', name: 'WAVES', short: 'WAV', color: '#2b6fe0', dark: '#173f8a', trim: '#ffffff', attack: -1 },
+};
+
+// 1-2-1 formation spots, as fractions of the pitch (x measured from the team's
+// own goal, so the same table serves both teams by mirroring).
+export const FORMATION = [
+  { role: 'GK', num: 1, fx: 0.045, fy: 0.5, speed: 215 },
+  { role: 'DF', num: 2, fx: 0.26, fy: 0.5, speed: 225 },
+  { role: 'MF', num: 3, fx: 0.5, fy: 0.28, speed: 240 },
+  { role: 'MF', num: 4, fx: 0.5, fy: 0.72, speed: 240 },
+  { role: 'FW', num: 5, fx: 0.74, fy: 0.5, speed: 255 },
+];
+
+export const STAMINA_MAX = 100;
+export const SPRINT_DRAIN = 30; // per second while sprinting
+export const SPRINT_REGEN = 15; // per second while not sprinting
+export const SPRINT_MULT = 1.38;
+export const EXHAUSTED_MULT = 0.82; // speed when stamina is empty
+
+export const SWITCH_LOCK = 0.8; // seconds the auto-switch stays put (anti-flicker)
+export const TACKLE_RANGE = 30;
+export const TACKLE_COOLDOWN = 0.9;
+export const PASS_SPEED = 560;
+export const SHOT_SPEED = 820;
+export const SHOT_RANGE = 300; // CPU shoots inside this distance to goal
+
+// Deterministic crowd: a tiny hash so the stands look the same every run.
+export function crowdHash(i) {
+  let h = (i * 2654435761) >>> 0;
+  h ^= h >>> 13; h = (h * 1274126177) >>> 0; h ^= h >>> 16;
+  return (h % 1000) / 1000;
+}
