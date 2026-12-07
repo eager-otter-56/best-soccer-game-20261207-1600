@@ -31,13 +31,16 @@ export const TEAMS = {
   away: { key: 'away', name: 'WAVES', short: 'WAV', color: '#2b6fe0', dark: '#173f8a', trim: '#ffffff', attack: -1 },
 };
 
-// 1-2-1 formation spots, as fractions of the pitch (x measured from the team's
-// own goal, so the same table serves both teams by mirroring).
+// 2-1-1 formation spots, as fractions of the pitch (x measured from the team's
+// own goal, so the same table serves both teams by mirroring). The two
+// defenders share a line; the midfielder is the pivot between them and
+// the forward. How these anchors turn into a moving team shape — the
+// slide, the push-up, the drop — is tactics.js's job, not this table's.
 export const FORMATION = [
   { role: 'GK', num: 1, fx: 0.045, fy: 0.5, speed: 215 },
-  { role: 'DF', num: 2, fx: 0.26, fy: 0.5, speed: 225 },
-  { role: 'MF', num: 3, fx: 0.5, fy: 0.28, speed: 240 },
-  { role: 'MF', num: 4, fx: 0.5, fy: 0.72, speed: 240 },
+  { role: 'DF', num: 2, fx: 0.26, fy: 0.30, speed: 225 },
+  { role: 'DF', num: 3, fx: 0.26, fy: 0.70, speed: 225 },
+  { role: 'MF', num: 4, fx: 0.52, fy: 0.5, speed: 240 },
   { role: 'FW', num: 5, fx: 0.74, fy: 0.5, speed: 255 },
 ];
 

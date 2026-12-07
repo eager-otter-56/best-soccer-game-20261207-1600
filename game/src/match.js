@@ -29,7 +29,7 @@ export function createMatch(audio) {
     restartNoticeT: 0,
   };
   resetForKickoff(state, 'home');
-  setControlled(state, state.players.find((p) => p.team === 'home' && p.role === 'MF' && p.num === 3));
+  setControlled(state, state.players.find((p) => p.team === 'home' && p.role === 'MF'));
   return state;
 }
 
@@ -155,5 +155,5 @@ export function restartMatch(state) {
   state.phase = 'play'; state.phaseT = 0;
   state.stats = { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 };
   resetForKickoff(state, 'home');
-  setControlled(state, state.players.find((p) => p.team === 'home' && p.role === 'MF' && p.num === 3));
+  setControlled(state, state.players.find((p) => p.team === 'home' && p.role === 'MF'));
 }

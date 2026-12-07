@@ -1,9 +1,12 @@
-// AI: role-based CPU team and off-ball teammates. Nobody dog-piles the ball:
-// each side sends at most one presser, the rest hold goal-side shape, and
-// the ball carrier's teammates make runs into space instead of standing still.
+// AI: the men with jobs. The keeper's distribution and the carrier's
+// decisions — dribble, pass, shoot, tackle — live here. Where everyone
+// else stands and runs is tactics.js's department: this file asks it for
+// the shape, the pressing assignment and the support runs, then moves
+// the players to them.
 import { GOAL_CY, PITCH, SHOT_RANGE } from './config.js';
 import { doPass, doShoot, kickBall } from './ball.js';
-import { formationSpot, goalkeeperOf, movePlayerToward, teamOf } from './players.js';
+import { goalkeeperOf, movePlayerToward, teamOf } from './players.js';
+import { coverShadowTarget, pressingAssignment, spacedTarget, supportRunTarget, teamPhase, teamShapeTarget, updateTeamTactics } from './tactics.js';
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -109,82 +112,103 @@ function updateGoalkeeper(state, gk, dt) {
   }
 }
 
-function updateCpuOutfield(state, dt) {
+// In possession, the carrier's teammates stop standing on their spots:
+// tactics.js gives the forward a run in behind, the defenders width as
+// build-up outlets and the pivot a triangle angle; anyone without a run
+// holds the pushed-up shape so the team stays connected.
+function supportOffBall(state, teamKey, dt) {
+  const carrier = state.ball.owner;
+  for (const p of teamOf(state, teamKey)) {
+    if (p.role === 'GK' || p.controlled || p === carrier) continue;
+    const t = spacedTarget(state, p, supportRunTarget(state, p) || teamShapeTarget(state, p, 'possession'));
+    movePlayerToward(p, t.x, t.y, dt, false);
+  }
+}
+
+// Out of possession, a team's off-ball men work the pressing assignment
+// from tactics.js: the presser hunts the ball, the cover man takes his
+// goal-side shadow (and closes right up during the counter-press
+// window), and everyone else holds the dropped, compact shape. While a
+// keeper holds the ball nobody charges him — the block waits for the
+// outlet instead of freezing in a scrum around the box. Returns the
+// presser so the caller can let him tackle when he arrives.
+function defendOffBall(state, teamKey, dt) {
   const ball = state.ball;
-  const cpu = teamOf(state, 'away').filter((p) => p.role !== 'GK');
-  const carrier = ball.owner;
-  const goalX = PITCH.x, goalY = GOAL_CY; // away attacks the left goal
-  if (carrier && carrier.team === 'away') {
-    // With the ball: carrier dribbles at goal, shoots in range, passes when
-    // pressed; teammates push up and offer a lane.
-    for (const p of cpu) {
-      if (p === carrier) {
-        const dGoal = Math.hypot(goalX - p.x, goalY - p.y);
-        const presser = nearestTo(teamOf(state, 'home'), p.x, p.y);
-        const pressed = presser && Math.hypot(presser.x - p.x, presser.y - p.y) < 70;
-        if (dGoal < SHOT_RANGE && Math.random() < dt * 1.4) { doShoot(state, p, 0.85); continue; }
-        if (pressed && Math.random() < dt * 2.2) { doPass(state, p); continue; }
-        movePlayerToward(p, goalX + 30, goalY + (p.y - goalY) * 0.4, dt, dGoal > 420);
-      } else {
-        const spot = formationSpot('away', state.players.indexOf(p) - 5, ball.x);
-        // Push the formation up: attackers ahead of the ball, midfielders wide.
-        movePlayerToward(p, spot.x + 60, spot.y, dt, false);
-      }
-    }
-  } else {
-    // Without the ball: one presser hunts the carrier (or the loose ball),
-    // the rest drop goal-side into shape. While a keeper holds the ball
-    // nobody charges him — the presser holds shape too and waits for the
-    // outlet, so the box never turns into a frozen scrum.
-    const presser = nearestTo(cpu, ball.x, ball.y);
-    const keeperHolds = carrier && carrier.role === 'GK';
-    for (const p of cpu) {
-      if (p === presser && !keeperHolds) {
-        movePlayerToward(p, ball.x, ball.y, dt, true);
-      } else {
-        const spot = formationSpot('away', state.players.indexOf(p) - 5, ball.x);
-        const gx = clamp(spot.x - 40, PITCH.x + 40, PITCH.x + PITCH.w - 40);
-        movePlayerToward(p, gx, spot.y, dt, false);
-      }
-    }
-    // The presser tackles when he arrives (never the keeper: his outlet
-    // is on a timer, tackling him would just restart the hold).
-    if (presser && carrier && carrier.team === 'home' && carrier.role !== 'GK') {
-      const d = Math.hypot(presser.x - carrier.x, presser.y - carrier.y);
-      if (d < 30 && Math.random() < dt * 2.0) {
-        carrier.stagger = 0.4;
-        ball.lastTouch = 'away';
-        ball.owner = null;
-        const dir = Math.atan2(ball.y - carrier.y, ball.x - carrier.x) + (Math.random() - 0.5);
-        ball.vx = Math.cos(dir) * 240; ball.vy = Math.sin(dir) * 240;
-        ball.noTrapUntil = state.now + 0.2;
-      }
+  const phase = teamPhase(state, teamKey);
+  const { presser, cover } = pressingAssignment(state, teamKey);
+  const keeperHolds = ball.owner && ball.owner.role === 'GK';
+  for (const p of teamOf(state, teamKey)) {
+    if (p.role === 'GK' || p.controlled) continue;
+    if (!keeperHolds && p === presser) {
+      movePlayerToward(p, ball.x, ball.y, dt, true);
+    } else if (!keeperHolds && p === cover) {
+      const counterpressing = phase === 'counterpress';
+      const t = spacedTarget(state, p, coverShadowTarget(state, teamKey, counterpressing));
+      movePlayerToward(p, t.x, t.y, dt, counterpressing);
+    } else {
+      const t = spacedTarget(state, p, teamShapeTarget(state, p, phase === 'contested' ? 'defending' : phase));
+      movePlayerToward(p, t.x, t.y, dt, false);
     }
   }
+  return presser;
+}
+
+// A presser who arrives wins the ball the ugly way: it pops loose toward
+// open space and the carrier is staggered. The CPU's presser goes in at
+// full rate; a home teammate goes in softer — the user's own tackles
+// are the main act, his teammates are the backup.
+function presserTackle(state, tackler, carrier, dt, rate) {
+  if (!tackler || !carrier || carrier.role === 'GK') return;
+  const d = Math.hypot(tackler.x - carrier.x, tackler.y - carrier.y);
+  if (d >= 30 || Math.random() >= dt * rate) return;
+  carrier.stagger = 0.4;
+  const ball = state.ball;
+  ball.lastTouch = tackler.team;
+  ball.owner = null;
+  const dir = Math.atan2(ball.y - carrier.y, ball.x - carrier.x) + (Math.random() - 0.5);
+  ball.vx = Math.cos(dir) * 240; ball.vy = Math.sin(dir) * 240;
+  ball.noTrapUntil = state.now + 0.2;
+}
+
+function updateCpuOutfield(state, dt) {
+  if (state.phase !== 'play') return; // a goal is being celebrated: everybody stops
+  const ball = state.ball;
+  const carrier = ball.owner;
+  if (carrier && carrier.team === 'away') {
+    if (carrier.role !== 'GK') {
+      // The carrier's own decisions: dribble at goal, shoot in range,
+      // pass when pressed. His teammates' movement is supportOffBall's.
+      const goalX = PITCH.x, goalY = GOAL_CY; // away attacks the left goal
+      const dGoal = Math.hypot(goalX - carrier.x, goalY - carrier.y);
+      const presser = nearestTo(teamOf(state, 'home'), carrier.x, carrier.y);
+      const pressed = presser && Math.hypot(presser.x - carrier.x, presser.y - carrier.y) < 70;
+      if (dGoal < SHOT_RANGE && Math.random() < dt * 1.4) doShoot(state, carrier, 0.85);
+      else if (pressed && Math.random() < dt * 2.2) doPass(state, carrier);
+      else movePlayerToward(carrier, goalX + 30, goalY + (carrier.y - goalY) * 0.4, dt, dGoal > 420);
+    }
+    supportOffBall(state, 'away', dt);
+    return;
+  }
+  const presser = defendOffBall(state, 'away', dt);
+  if (carrier && carrier.team === 'home') presserTackle(state, presser, carrier, dt, 2.0);
 }
 
 function updateHomeTeammates(state, dt) {
-  // Off-ball home players hold their shifted formation spots and make a
-  // forward run when a teammate has the ball; they never all chase it.
-  const ball = state.ball;
-  for (const p of teamOf(state, 'home')) {
-    if (p.controlled || p.role === 'GK') continue;
-    const idx = state.players.indexOf(p);
-    const spot = formationSpot('home', idx, ball.x);
-    let tx = spot.x, ty = spot.y;
-    if (ball.owner && ball.owner.team === 'home' && p.role === 'FW') {
-      tx = spot.x + 90; // the forward stretches the defence
-    }
-    if (!ball.owner) {
-      // Loose ball: the nearest home outfielder goes for it, the rest hold.
-      const chaser = nearestTo(teamOf(state, 'home').filter((q) => q.role !== 'GK' && !q.controlled), ball.x, ball.y);
-      if (p === chaser) { movePlayerToward(p, ball.x, ball.y, dt, true); continue; }
-    }
-    movePlayerToward(p, tx, ty, dt, false);
+  // The user's teammates play the same tactics as the CPU: support runs
+  // when we have it, a presser and a cover man when we don't. The
+  // controlled player is never moved or assigned — he is the user's.
+  if (state.phase !== 'play') return;
+  const carrier = state.ball.owner;
+  if (carrier && carrier.team === 'home') {
+    supportOffBall(state, 'home', dt);
+    return;
   }
+  const presser = defendOffBall(state, 'home', dt);
+  if (carrier && carrier.team === 'away') presserTackle(state, presser, carrier, dt, 1.2);
 }
 
 export function updateAI(state, dt) {
+  updateTeamTactics(state);
   updateGoalkeeper(state, goalkeeperOf(state, 'home'), dt);
   updateGoalkeeper(state, goalkeeperOf(state, 'away'), dt);
   updateCpuOutfield(state, dt);
