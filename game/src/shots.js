@@ -37,6 +37,7 @@ export function applyShot(state, id) {
     place(state, 'home', 4, 560, 560, 0.3);
     const fw = place(state, 'home', 5, 905, 345, -0.25);
     fw.vx = 260; fw.vy = -40; fw.sprinting = true; fw.stamina = 62;
+    fw.runPhase = 1.6; // mid-stride, so the sprint reads in his legs too
     place(state, 'away', 1, PITCH.x + PITCH.w - 16, GOAL_CY);
     place(state, 'away', 2, 980, 420, Math.PI);
     place(state, 'away', 3, 718, 288, -2.69); // the presser, tight on the carrier
@@ -69,6 +70,7 @@ export function applyShot(state, id) {
     place(state, 'away', 1, PITCH.x + PITCH.w - 40, GOAL_CY + 40, Math.PI);
     const gk = state.players.find((p) => p.team === 'away' && p.num === 1);
     gk.vx = 200; gk.vy = 120; // diving at the ball
+    gk.runPhase = 2.4; // legs trailing open behind the dive
     place(state, 'away', 2, 1000, 480, Math.PI);
     place(state, 'away', 3, 920, 300, Math.PI);
     place(state, 'away', 4, 760, 560, Math.PI);

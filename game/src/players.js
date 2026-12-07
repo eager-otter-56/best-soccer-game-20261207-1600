@@ -20,6 +20,7 @@ export function createPlayers() {
         id: `${teamKey}${i}`, team: teamKey, role: spot.role, num: spot.num,
         x: spot.x, y: spot.y, vx: 0, vy: 0,
         dir: teamKey === 'home' ? 0 : Math.PI, // facing the opponent goal
+        runPhase: 0, // leg-swing cycle, advanced by the ground he covers
         speed: spot.speed, stamina: STAMINA_MAX,
         stagger: 0, tackleReady: 0, controlled: false,
         releaseAt: 0, // GK only: when a held ball must be distributed
@@ -53,6 +54,10 @@ export function movePlayerToward(p, tx, ty, dt, sprint) {
     if (sp > maxSpeed) { p.vx = (p.vx / sp) * maxSpeed; p.vy = (p.vy / sp) * maxSpeed; }
   }
   p.x += p.vx * dt; p.y += p.vy * dt;
+  // The run cycle advances with distance covered, so a sprint strides
+  // faster than a jog and a standing player's legs rest — no clock or
+  // randomness involved, the phase is pure integrated movement.
+  p.runPhase = (p.runPhase || 0) + (Math.hypot(p.vx, p.vy) * dt) / 22;
   if (Math.hypot(p.vx, p.vy) > 20) p.dir = Math.atan2(p.vy, p.vx);
   // Stay inside the pitch (goalkeepers may step into their goal mouth).
   const m = PLAYER_R;

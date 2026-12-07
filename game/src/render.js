@@ -227,9 +227,15 @@ function drawGoals(ctx) {
   }
 }
 
+// Deterministic per-player skin and hair, hashed off the shirt number so
+// the squad reads as ten different people — the same ten every run.
+const SKIN_TONES = ['#f6cfa4', '#d99e6f', '#9c6a44'];
+const HAIR_COLORS = ['#221812', '#4a2c14', '#0d0d0d', '#6e6e6e'];
+
 function drawPlayer(ctx, p, t) {
   const team = TEAMS[p.team];
   const dimmed = p.stamina <= 1; // exhausted: the kit colour sinks a little
+  const kit = dimmed ? team.dark : team.color;
   // Controlled player: yellow ring plus a glowing cyan triangle overhead —
   // a plain ring drowns on green, the triangle is what the eye catches.
   if (p.controlled) {
@@ -243,23 +249,67 @@ function drawPlayer(ctx, p, t) {
     ctx.lineTo(p.x + 9, p.y - 48 + bob);
     ctx.closePath(); ctx.fill();
   }
+  // Ground shadow under the figure's feet.
   ctx.fillStyle = 'rgba(0,0,0,0.25)';
   ctx.beginPath(); ctx.ellipse(p.x, p.y + 13, 14, 5, 0, 0, Math.PI * 2); ctx.fill();
-  ctx.fillStyle = dimmed ? team.dark : team.color;
-  ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = team.trim; ctx.lineWidth = 2.5;
-  ctx.beginPath(); ctx.arc(p.x, p.y, 16, 0, Math.PI * 2); ctx.stroke();
-  // Direction tick: which way the player is facing.
-  ctx.strokeStyle = team.trim; ctx.lineWidth = 3;
-  ctx.beginPath();
-  ctx.moveTo(p.x + Math.cos(p.dir) * 10, p.y + Math.sin(p.dir) * 10);
-  ctx.lineTo(p.x + Math.cos(p.dir) * 19, p.y + Math.sin(p.dir) * 19);
-  ctx.stroke();
-  // Number on the shirt.
+  // The figure: a little footballer seen from directly overhead, drawn in
+  // a frame rotated to his facing so the whole body turns the way he runs.
+  // Legs trail behind the hips and swing against each other as he moves,
+  // the torso wears the team shirt with the number on its back, the arms
+  // hang from the shoulders, and the head — skin with a cap of hair
+  // behind it — sits at the front. The footprint stays disc-sized, so
+  // nothing about the game's spacing changes.
+  const swing = Math.hypot(p.vx, p.vy) > 25 ? Math.sin(p.runPhase || 0) : 0;
+  const seed = p.num * 13 + (p.team === 'away' ? 5 : 0);
+  const skin = SKIN_TONES[Math.floor(crowdHash(seed) * SKIN_TONES.length) % SKIN_TONES.length];
+  const hair = HAIR_COLORS[Math.floor(crowdHash(seed + 40) * HAIR_COLORS.length) % HAIR_COLORS.length];
+  ctx.save();
+  ctx.translate(p.x, p.y);
+  ctx.rotate(p.dir);
+  // Legs: white shorts on the thigh, team-colour socks on the shin, dark
+  // boots. Left and right swing in opposite phases; at rest they stand a
+  // step apart.
+  for (const side of [-1, 1]) {
+    const stride = swing * (side < 0 ? 1 : -1) * 6;
+    const kneeX = -12 + stride * 0.5, kneeY = side * 5.6;
+    const footX = -18 + stride, footY = side * 6.2;
+    ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = 5.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-5, side * 4.8); ctx.lineTo(kneeX, kneeY); ctx.stroke();
+    ctx.strokeStyle = kit; ctx.lineWidth = 4.5;
+    ctx.beginPath(); ctx.moveTo(kneeX, kneeY); ctx.lineTo(footX, footY); ctx.stroke();
+    ctx.fillStyle = '#161616';
+    ctx.beginPath(); ctx.arc(footX, footY, 2.8, 0, Math.PI * 2); ctx.fill();
+  }
+  // Arms: team sleeves swinging against the same-side leg, skin hands —
+  // or white gloves for the keeper, so he reads as the keeper at a glance.
+  for (const side of [-1, 1]) {
+    const handX = -1 - swing * (side < 0 ? 1 : -1) * 3.5, handY = side * 15.5;
+    ctx.strokeStyle = kit; ctx.lineWidth = 4.5; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(4, side * 9); ctx.lineTo(handX, handY); ctx.stroke();
+    ctx.fillStyle = p.role === 'GK' ? '#ffffff' : skin;
+    ctx.beginPath(); ctx.arc(handX, handY, p.role === 'GK' ? 3.6 : 2.5, 0, Math.PI * 2); ctx.fill();
+  }
+  // Torso: the shirt, an oval of team colour rimmed with the trim.
+  ctx.fillStyle = kit;
+  ctx.beginPath(); ctx.ellipse(1, 0, 12.5, 9.5, 0, 0, Math.PI * 2); ctx.fill();
+  ctx.strokeStyle = team.trim; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.ellipse(1, 0, 12.5, 9.5, 0, 0, Math.PI * 2); ctx.stroke();
+  // The number on his back, turned so it reads from behind him.
+  ctx.save();
+  ctx.translate(-3.5, 0);
+  ctx.rotate(-Math.PI / 2);
   ctx.fillStyle = '#ffffff';
-  ctx.font = 'bold 15px Arial, sans-serif';
+  ctx.font = 'bold 11px Arial, sans-serif';
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  ctx.fillText(String(p.num), p.x, p.y + 0.5);
+  ctx.fillText(String(p.num), 0, 0);
+  ctx.restore();
+  // Head: pushed forward so it juts past the shirt's front edge — the
+  // hair cap drawn first, the face in front of it.
+  ctx.fillStyle = hair;
+  ctx.beginPath(); ctx.arc(8.5, 0, 6, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = skin;
+  ctx.beginPath(); ctx.arc(11.5, 0, 5.2, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
   // Stamina bar under the feet: green to red as it drains, thick enough
   // with a dark rim to survive the small judge-sheet cells.
   const w = 32;
