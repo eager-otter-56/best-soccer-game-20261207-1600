@@ -17,6 +17,29 @@ and put it past a keeper who actually dives.
   your sprint and dims your shirt, tackles, keeper dives and punts, throw-ins
   and kick-offs, and a crowd that jumps when the ball crosses the line.
 
+## Rendering: a 3D night stadium (and the 2D view)
+
+The game state is drawn by one of two renderers — the logic never knows
+which. The default is `game/src/render3d.js`: a floodlit night stadium
+built with Three.js (vendored as `game/vendor/three.min.js`, loaded
+locally — the game still makes no network requests). A broadcast camera
+sits high behind the south stand and leans gently toward the ball; the
+players are little three-dimensional footballers (shirt, shorts, swinging
+legs and arms, a hair-capped head, white gloves for the keeper) whose
+legs cycle on the same `runPhase` the physics integrates. The ball's
+height is real height here, so a rising shot lifts off the turf and its
+shadow separates underneath it. Around the pitch: tiered stands with an
+instanced crowd that turns the scorer's colour and leaps at the end a
+goal goes in, glowing ad boards, floodlight towers, and a stadium
+scoreboard — while the score, clock, GOAL! banner and FULL TIME panel
+stay in a DOM overlay so they are always crisp.
+
+The original top-down 2D canvas view (`game/src/render.js`) is still
+there: open the game with `?renderer=2d` to use it, and if WebGL is
+unavailable the game falls back to it automatically. Screenshot scenes
+(`?shot=1` … `?shot=4`) render in whichever view is active; the entry's
+screenshots are the 3D ones.
+
 ## Tactics
 
 Both teams — the CPU side and your own off-ball teammates — play from the

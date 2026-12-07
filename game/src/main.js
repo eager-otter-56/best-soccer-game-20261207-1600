@@ -1,6 +1,9 @@
 // Boot and game loop: wires input, match, AI, physics and rendering, and
 // handles the ?shot= stills. In shot mode the scene is posed once, one
 // frame is rendered and the loop stops — a screenshot is a single frame.
+// Two renderers draw the same state: the 3D night stadium (render3d.js,
+// the default) and the original 2D canvas view (render.js). ?renderer=2d
+// picks the 2D view; if WebGL is unavailable the game falls back to it.
 import { VIEW_H, VIEW_W } from './config.js';
 import { Input } from './input.js';
 import { AudioFX } from './audio.js';
@@ -9,24 +12,40 @@ import { doPass, doShoot, doTackle, updateBall } from './ball.js';
 import { autoSwitch, controlledPlayer, cycleControlled, movePlayerToward, updatePlayerTimers } from './players.js';
 import { updateAI } from './ai.js';
 import { render } from './render.js';
+import { createRenderer3D } from './render3d.js';
 import { applyShot } from './shots.js';
 
 const canvas = document.getElementById('game');
-const ctx = canvas.getContext('2d');
-canvas.width = VIEW_W;
-canvas.height = VIEW_H;
+const params = new URLSearchParams(window.location.search);
+
+// Pick the renderer before touching the canvas: a canvas that has taken
+// a 2D context can never take a WebGL one, and vice versa. WebGL support
+// is probed on a throwaway canvas so a failed probe costs nothing.
+let renderer3d = null;
+if (params.get('renderer') !== '2d' && typeof THREE !== 'undefined') {
+  const probe = document.createElement('canvas');
+  if (probe.getContext('webgl') || probe.getContext('experimental-webgl')) {
+    try { renderer3d = createRenderer3D(canvas); } catch (e) { renderer3d = null; }
+  }
+}
+let ctx = null;
+if (!renderer3d) {
+  ctx = canvas.getContext('2d');
+  canvas.width = VIEW_W;
+  canvas.height = VIEW_H;
+}
+const drawFrame = renderer3d ? () => renderer3d.render(state) : () => render(ctx, state);
 
 const audio = new AudioFX();
 const state = createMatch(audio);
 const input = new Input(canvas);
 state.input = input;
 
-const params = new URLSearchParams(window.location.search);
 const shot = params.get('shot');
 if (shot) {
   applyShot(state, shot);
   state.now = 2.0; // a fixed clock so crowd bounce and blinks are stable
-  render(ctx, state);
+  drawFrame();
   document.title = `Pocket Pitch — shot ${shot}`;
 } else {
   let last = performance.now();
@@ -35,7 +54,7 @@ if (shot) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     if (state.phase !== 'fulltime') step(dt);
-    render(ctx, state);
+    drawFrame();
     input.consume();
     requestAnimationFrame(frame);
   }

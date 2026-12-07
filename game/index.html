@@ -7,11 +7,15 @@
 <style>
   html, body { margin: 0; padding: 0; background: #0a1220; height: 100%; }
   body { display: flex; align-items: center; justify-content: center; }
+  #stage { position: relative; width: 1280px; height: 800px; }
   canvas { width: 1280px; height: 800px; display: block; background: #12351a; }
 </style>
 </head>
 <body>
+<div id="stage">
 <canvas id="game"></canvas>
+</div>
+<script src="./vendor/three.min.js"></script>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>
