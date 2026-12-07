@@ -1,0 +1,159 @@
+// Match state: the clock, the score, kick-offs, throw-ins / goal kicks /
+// corners, goal celebrations and the full-time whistle. The match always
+// ends: at 03:00 the whistle blows and the FULL TIME screen takes over.
+import { GOAL_CY, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, MATCH_SECONDS, PITCH } from './config.js';
+import { createBall, goalCheck } from './ball.js';
+import { createPlayers, formationSpot, goalkeeperOf, setControlled } from './players.js';
+
+export function createMatch(audio) {
+  const state = {
+    now: 0, // wall-clock seconds since boot (drives cooldowns)
+    time: 0, // match clock, seconds played
+    scoreHome: 0, scoreAway: 0,
+    phase: 'play', // play | goal | fulltime
+    phaseT: 0,
+    goalScorer: null,
+    players: createPlayers(),
+    ball: createBall(),
+    audio,
+    input: null, // wired by main.js
+    switchLock: 0,
+    powerCharge: 0,
+    shotGaugeT: 0, // seconds the power gauge lingers after a shot
+    shotGaugePower: 0,
+    shotGaugeX: 0,
+    shotGaugeY: 0,
+    shotMode: null, // '1' | '2' | '3' | '4' when a ?shot= scene is showing
+    stats: { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 },
+    restartNotice: '',
+    restartNoticeT: 0,
+  };
+  resetForKickoff(state, 'home');
+  setControlled(state, state.players.find((p) => p.team === 'home' && p.role === 'MF'));
+  return state;
+}
+
+export function resetForKickoff(state, kickingTeam) {
+  // Everyone back to formation; the kicking team's forward takes the ball.
+  for (const p of state.players) {
+    const idx = state.players.indexOf(p);
+    const slot = p.team === 'home' ? idx : idx - 5;
+    const spot = formationSpot(p.team, slot, PITCH.x + PITCH.w / 2);
+    p.x = spot.x; p.y = spot.y; p.vx = 0; p.vy = 0; p.stagger = 0;
+    p.dir = p.team === 'home' ? 0 : Math.PI;
+  }
+  const fw = state.players.find((p) => p.team === kickingTeam && p.role === 'FW');
+  state.ball = createBall();
+  state.ball.x = PITCH.x + PITCH.w / 2;
+  state.ball.y = PITCH.y + PITCH.h / 2;
+  state.ball.owner = fw;
+  state.ball.lastTouch = kickingTeam;
+  fw.x = state.ball.x - (kickingTeam === 'home' ? 26 : -26);
+  fw.y = state.ball.y;
+  fw.dir = kickingTeam === 'home' ? 0 : Math.PI;
+}
+
+function restartNotice(state, text) {
+  state.restartNotice = text;
+  state.restartNoticeT = 2.2;
+}
+
+// The ball left the pitch without a goal: throw-in, goal kick or corner,
+// restarted at once so the game never stalls on a dead ball.
+function handleOutOfBounds(state) {
+  const b = state.ball;
+  const giveTo = b.lastTouch === 'home' ? 'away' : 'home';
+  const taker = state.players
+    .filter((p) => p.team === giveTo && p.role !== 'GK')
+    .sort((a, c) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(c.x - b.x, c.y - b.y))[0];
+  const crossedGoalLine = b.x < PITCH.x || b.x > PITCH.x + PITCH.w;
+  if (crossedGoalLine) {
+    const attacking = b.lastTouch;
+    if ((attacking === 'home' && b.x > PITCH.x + PITCH.w) || (attacking === 'away' && b.x < PITCH.x)) {
+      // Attacker's ball over the line: goal kick for the defending keeper.
+      const gk = goalkeeperOf(state, giveTo);
+      b.x = gk.x; b.y = gk.y; b.vx = 0; b.vy = 0; b.z = 0; b.owner = gk;
+      restartNotice(state, 'GOAL KICK');
+      return;
+    }
+    // Defender's touch over the line: corner, ball on the arc.
+    const cx = b.x > PITCH.x + PITCH.w ? PITCH.x + PITCH.w - 12 : PITCH.x + 12;
+    const cy = b.y < GOAL_CY ? PITCH.y + 12 : PITCH.y + PITCH.h - 12;
+    b.x = cx; b.y = cy; b.vx = 0; b.vy = 0; b.z = 0; b.owner = taker;
+    taker.x = cx; taker.y = cy;
+    restartNotice(state, 'CORNER');
+    return;
+  }
+  // Touchline: throw-in where it went out, nearest player takes it.
+  b.x = Math.max(PITCH.x + 14, Math.min(PITCH.x + PITCH.w - 14, b.x));
+  b.y = b.y < PITCH.y + PITCH.h / 2 ? PITCH.y + 14 : PITCH.y + PITCH.h - 14;
+  b.vx = 0; b.vy = 0; b.z = 0; b.owner = taker;
+  taker.x = b.x; taker.y = b.y;
+  restartNotice(state, 'THROW-IN');
+}
+
+export function updateMatch(state, dt) {
+  state.now += dt;
+  if (state.restartNoticeT > 0) state.restartNoticeT -= dt;
+  if (state.phase === 'fulltime') return;
+
+  if (state.phase === 'goal') {
+    state.phaseT += dt;
+    if (state.phaseT >= 2.6) {
+      resetForKickoff(state, state.goalScorer === 'home' ? 'away' : 'home');
+      state.phase = 'play';
+      state.phaseT = 0;
+    }
+    return;
+  }
+
+  // The clock runs only while the ball is live.
+  state.time += dt;
+  if (state.ball.owner) {
+    if (state.ball.owner.team === 'home') state.stats.possHome += dt;
+    else state.stats.possAway += dt;
+  }
+
+  const goal = goalCheck(state.ball);
+  if (goal) {
+    if (goal === 'home') state.scoreHome++; else state.scoreAway++;
+    state.goalScorer = goal;
+    state.phase = 'goal';
+    state.phaseT = 0;
+    state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0;
+    state.audio.cheer();
+    return;
+  }
+
+  const b = state.ball;
+  const out = !b.owner && (b.x < PITCH.x - GOAL_DEPTH || b.x > PITCH.x + PITCH.w + GOAL_DEPTH ||
+    b.y < PITCH.y || b.y > PITCH.y + PITCH.h);
+  if (out) handleOutOfBounds(state);
+
+  if (state.time >= MATCH_SECONDS) {
+    state.time = MATCH_SECONDS;
+    state.phase = 'fulltime';
+    state.phaseT = 0;
+    state.audio.whistle();
+  }
+}
+
+export function clockText(state) {
+  const t = Math.floor(state.time);
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+
+export function possessionPct(state) {
+  const total = state.stats.possHome + state.stats.possAway;
+  if (total <= 0) return 50;
+  return Math.round((state.stats.possHome / total) * 100);
+}
+
+export function restartMatch(state) {
+  state.time = 0;
+  state.scoreHome = 0; state.scoreAway = 0;
+  state.phase = 'play'; state.phaseT = 0;
+  state.stats = { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 };
+  resetForKickoff(state, 'home');
+  setControlled(state, state.players.find((p) => p.team === 'home' && p.role === 'MF'));
+}
