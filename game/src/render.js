@@ -315,7 +315,7 @@ function drawPlayer(ctx, p, t) {
   const w = 32;
   ctx.fillStyle = 'rgba(0,0,0,0.55)';
   ctx.fillRect(p.x - w / 2, p.y + 20, w, 7);
-  ctx.fillStyle = p.stamina > 50 ? '#37d67a' : p.stamina > 20 ? '#ffd60a' : '#ff5a3c';
+  ctx.fillStyle = p.stamina > 50 ? '#37d67a' : p.stamina >= 25 ? '#ffd60a' : '#ff5a3c';
   ctx.fillRect(p.x - w / 2, p.y + 20, (w * p.stamina) / 100, 7);
   ctx.strokeStyle = 'rgba(0,0,0,0.85)'; ctx.lineWidth = 1;
   ctx.strokeRect(p.x - w / 2, p.y + 20, w, 7);

@@ -40,11 +40,12 @@ export function applyShot(state, id) {
     fw.runPhase = 1.6; // mid-stride, so the sprint reads in his legs too
     place(state, 'away', 1, PITCH.x + PITCH.w - 16, GOAL_CY);
     place(state, 'away', 2, 980, 420, Math.PI);
-    place(state, 'away', 3, 718, 288, -2.69); // the presser, tight on the carrier
+    const presser = place(state, 'away', 3, 718, 288, -2.69); // the presser, tight on the carrier
+    presser.stamina = 40; // yellow bar: the press has cost him
     place(state, 'away', 4, 700, 520, Math.PI);
     place(state, 'away', 5, 480, 380, Math.PI);
     const mf = state.players.find((p) => p.team === 'home' && p.num === 3);
-    mf.stamina = 78;
+    mf.stamina = 70; // green bar, visibly not full
     state.ball.owner = mf;
     state.ball.x = 685; state.ball.y = 266; // just released, a body-length ahead on the pass line
     state.ball.vx = 452; state.ball.vy = 162; // speed 480 along the line, for the speed lines

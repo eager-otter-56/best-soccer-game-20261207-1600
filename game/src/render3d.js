@@ -276,10 +276,15 @@ function buildMarkers(p) {
   tri.position.y = 7.1;
   tri.visible = false;
   g.add(tri);
-  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.44), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 }));
+  // Stamina bar: wide and thick with a dark outline frame, so its colour
+  // still reads in the small judge-sheet cells.
+  const barFrame = new THREE.Mesh(new THREE.PlaneGeometry(3.56, 0.8), new THREE.MeshBasicMaterial({ color: 0x05080c }));
+  barFrame.position.set(0, 6.05, -0.01);
+  g.add(barFrame);
+  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.62), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 }));
   barBg.position.y = 6.05;
   g.add(barBg);
-  const barFg = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.44), new THREE.MeshBasicMaterial({ color: '#37d67a' }));
+  const barFg = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.62), new THREE.MeshBasicMaterial({ color: '#37d67a' }));
   barFg.position.set(0, 6.05, 0.01);
   g.add(barFg);
   return { group: g, ring, tri, barFg };
@@ -726,8 +731,8 @@ export function createRenderer3D(canvas) {
     if (p.controlled) m.tri.position.y = 7.1 + Math.sin(state.now * 5) * 0.2;
     const frac = Math.max(0, p.stamina / 100);
     m.barFg.scale.x = Math.max(0.001, frac);
-    m.barFg.position.x = -(1 - frac) * 1.35;
-    m.barFg.material.color.set(p.stamina > 50 ? '#37d67a' : p.stamina > 20 ? '#ffd60a' : '#ff5a3c');
+    m.barFg.position.x = -(1 - frac) * 1.7;
+    m.barFg.material.color.set(p.stamina > 50 ? '#37d67a' : p.stamina >= 25 ? '#ffd60a' : '#ff5a3c');
   }
 
   function syncBall(state) {
