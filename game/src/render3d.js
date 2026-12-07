@@ -19,6 +19,14 @@ const wz = (py) => (py - CY) / S;
 const SKIN_TONES = ['#f6cfa4', '#d99e6f', '#9c6a44'];
 const HAIR_COLORS = ['#221812', '#4a2c14', '#0d0d0d', '#6e6e6e'];
 
+// The 3D kits run hotter than the shared 2D palette: a true red and a
+// deep blue, so the two teams still separate at thumbnail size under
+// floodlights and ACES tone mapping instead of washing out to pastel.
+const KIT3D = {
+  home: { color: '#ff1f26', dark: '#a5121a' },
+  away: { color: '#0a4bd6', dark: '#06307f' },
+};
+
 // ---------------------------------------------------------------- HUD ---
 // The 3D view keeps its words in the DOM: the score and clock stay crisp
 // at any camera angle, and the FULL TIME panel can reuse the exact
@@ -43,8 +51,12 @@ function buildHud(stage) {
       background:rgba(16,28,51,0.85); border-radius:10px; font-weight:700; font-size:20px; color:#fff; display:none; }
     #hud3d .help { position:absolute; left:24px; bottom:8px; padding:5px 12px; background:rgba(10,18,32,0.8);
       border-radius:8px; font-weight:600; font-size:15px; color:#dfe9f7; display:none; }
-    #hud3d .gauge { position:absolute; width:68px; height:10px; background:rgba(0,0,0,0.6);
-      border:1px solid rgba(255,255,255,0.75); display:none; }
+    #hud3d .gauge { position:absolute; left:50%; bottom:44px; transform:translateX(-50%); width:300px;
+      text-align:center; display:none; }
+    #hud3d .gauge .lab { font-weight:900; font-size:14px; letter-spacing:3px; color:#fff;
+      text-shadow:0 1px 4px rgba(0,0,0,0.9); margin-bottom:5px; }
+    #hud3d .gauge .track { height:18px; background:rgba(0,0,0,0.68); border:2px solid rgba(255,255,255,0.9);
+      border-radius:10px; overflow:hidden; }
     #hud3d .gauge i { display:block; height:100%; background:#ffd60a; }
     #hud3d .ft { position:absolute; inset:0; background:rgba(8,14,28,0.72); display:none; }
     #hud3d .ft .panel { position:absolute; left:340px; top:170px; width:600px; height:440px; background:#101c33;
@@ -66,7 +78,7 @@ function buildHud(stage) {
     <div class="goal"><div class="big">GOAL!</div><div class="sub"></div></div>
     <div class="notice"></div>
     <div class="help">WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player</div>
-    <div class="gauge"><i></i></div>
+    <div class="gauge"><div class="lab">POWER</div><div class="track"><i></i></div></div>
     <div class="ft"><div class="panel"><div class="title">FULL TIME</div><div class="score"></div>
       <div class="stat shots"></div><div class="stat poss"></div><div class="winner"></div></div>
       <div class="again">PLAY AGAIN&nbsp; (R)</div></div>`;
@@ -184,11 +196,11 @@ function boardTexture(lines, accent) {
 // hip pivots, a shirt torso with his number on the back, arms on shoulder
 // pivots, a head with a cap of hair. The keeper's hands are white gloves.
 function buildFigure(p) {
-  const team = TEAMS[p.team];
-  // A touch of emissive in the shirt colour keeps the kits reading as
+  const kit3d = KIT3D[p.team];
+  // A strong emissive in the shirt colour keeps the kits reading as
   // themselves under night lighting instead of washing out to pastel.
-  const kit = new THREE.MeshStandardMaterial({ color: team.color, roughness: 0.8, emissive: team.color, emissiveIntensity: 0.22 });
-  const kitDark = new THREE.MeshStandardMaterial({ color: team.dark, roughness: 0.8 });
+  const kit = new THREE.MeshStandardMaterial({ color: kit3d.color, roughness: 0.75, emissive: kit3d.color, emissiveIntensity: 0.38 });
+  const kitDark = new THREE.MeshStandardMaterial({ color: kit3d.dark, roughness: 0.8, emissive: kit3d.dark, emissiveIntensity: 0.25 });
   const skin = new THREE.MeshStandardMaterial({ color: SKIN_TONES[Math.floor(crowdHash(p.num * 13 + (p.team === 'away' ? 5 : 0)) * 3) % 3], roughness: 0.7 });
   const hair = new THREE.MeshStandardMaterial({ color: HAIR_COLORS[Math.floor(crowdHash(p.num * 13 + (p.team === 'away' ? 5 : 0) + 40) * 4) % 4], roughness: 0.95 });
   const white = new THREE.MeshStandardMaterial({ color: '#f4f4f4', roughness: 0.85 });
@@ -249,26 +261,26 @@ function buildFigure(p) {
 function buildMarkers(p) {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(1.95, 2.3, 40),
-    new THREE.MeshBasicMaterial({ color: '#ffd60a', transparent: true, opacity: 0.95, side: THREE.DoubleSide })
+    new THREE.RingGeometry(2.9, 3.6, 40),
+    new THREE.MeshBasicMaterial({ color: '#ffd60a', transparent: true, opacity: 1, side: THREE.DoubleSide })
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.06;
   ring.visible = false;
   g.add(ring);
   const tri = new THREE.Mesh(
-    new THREE.ConeGeometry(0.5, 0.85, 4),
+    new THREE.ConeGeometry(0.85, 1.35, 4),
     new THREE.MeshBasicMaterial({ color: '#00e5ff' })
   );
   tri.rotation.x = Math.PI; // point down at his head
-  tri.position.y = 4.6;
+  tri.position.y = 7.1;
   tri.visible = false;
   g.add(tri);
-  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.3), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 }));
-  barBg.position.y = 3.95;
+  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.44), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 }));
+  barBg.position.y = 6.05;
   g.add(barBg);
-  const barFg = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 0.3), new THREE.MeshBasicMaterial({ color: '#37d67a' }));
-  barFg.position.set(0, 3.95, 0.01);
+  const barFg = new THREE.Mesh(new THREE.PlaneGeometry(2.7, 0.44), new THREE.MeshBasicMaterial({ color: '#37d67a' }));
+  barFg.position.set(0, 6.05, 0.01);
   g.add(barFg);
   return { group: g, ring, tri, barFg };
 }
@@ -328,7 +340,7 @@ function buildStadium(scene) {
   const headGeo = new THREE.SphereGeometry(0.19, 6, 5);
   const crowdBody = new THREE.InstancedMesh(bodyGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), crowdBase.length);
   const crowdHead = new THREE.InstancedMesh(headGeo, new THREE.MeshLambertMaterial({ color: 0xffffff }), crowdBase.length);
-  const palette = ['#e53238', '#f2f2f2', '#2b6fe0', '#f2f2f2'];
+  const palette = ['#ff1f26', '#f2f2f2', '#0a4bd6', '#f2f2f2'];
   const tmpColor = new THREE.Color();
   for (let i = 0; i < crowdBase.length; i++) {
     const h = crowdHash(i + 900);
@@ -511,7 +523,7 @@ export function createRenderer3D(canvas) {
   scene.background = new THREE.Color('#030509');
   scene.fog = new THREE.Fog(0x030509, 190, 340);
 
-  const camera = new THREE.PerspectiveCamera(42, VIEW_W / VIEW_H, 0.5, 600);
+  const camera = new THREE.PerspectiveCamera(44, VIEW_W / VIEW_H, 0.5, 600);
   let camPos = null; // smoothed camera state; starts on target (deterministic stills)
 
   // Floodlit night: a cool hemisphere wash, one shadow-casting key light
@@ -572,29 +584,35 @@ export function createRenderer3D(canvas) {
 
   // Pass target line + marker, flight trail, predicted arc: three lines
   // repositioned every frame from state, hidden when they have no story.
-  function makeLine(color, opacity, dashed) {
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(3 * 24), 3));
-    const mat = dashed
-      ? new THREE.LineDashedMaterial({ color, dashSize: 1.1, gapSize: 0.75, transparent: true, opacity })
-      : new THREE.LineBasicMaterial({ color, transparent: true, opacity });
-    const line = new THREE.Line(geo, mat);
-    line.frustumCulled = false;
-    line.visible = false;
-    scene.add(line);
-    return line;
+  // They are built from cylinders, not THREE.Line — a GL line is one
+  // pixel wide whatever you ask for, and these cues have to survive
+  // being shrunk to a thumbnail.
+  function makeThickLine(color, opacity, radius) {
+    const group = new THREE.Group();
+    const mat = new THREE.MeshBasicMaterial({ color, transparent: opacity < 1, opacity });
+    const geo = new THREE.CylinderGeometry(1, 1, 1, 8, 1, true);
+    const segs = [];
+    for (let i = 0; i < 40; i++) {
+      const m = new THREE.Mesh(geo, mat);
+      m.visible = false;
+      group.add(m);
+      segs.push(m);
+    }
+    group.visible = false;
+    scene.add(group);
+    return { group, segs, radius };
   }
-  const targetLine = makeLine(0xffd60a, 0.95, true);
-  const trailLine = makeLine(0xffffff, 0.9, true);
-  const arcLine = makeLine(0xffffff, 0.75, true);
-  const targetDot = new THREE.Mesh(new THREE.CircleGeometry(0.55, 20), new THREE.MeshBasicMaterial({ color: '#ffd60a' }));
+  const targetLine = makeThickLine(0xffd60a, 1, 0.34);
+  const trailLine = makeThickLine(0xffffff, 0.9, 0.24);
+  const arcLine = makeThickLine(0xffffff, 0.9, 0.3);
+  const targetDot = new THREE.Mesh(new THREE.CircleGeometry(1.0, 20), new THREE.MeshBasicMaterial({ color: '#ffd60a' }));
   targetDot.rotation.x = -Math.PI / 2;
   targetDot.visible = false;
   scene.add(targetDot);
 
   // The press, made visible: an orange cone over the man hunting the
   // carrier, exactly the 2D rule (nearest outfield opponent, within 190).
-  const pressCone = new THREE.Mesh(new THREE.ConeGeometry(0.55, 0.95, 4), new THREE.MeshBasicMaterial({ color: '#ff8c1a' }));
+  const pressCone = new THREE.Mesh(new THREE.ConeGeometry(0.95, 1.6, 4), new THREE.MeshBasicMaterial({ color: '#ff8c1a' }));
   pressCone.rotation.x = Math.PI;
   pressCone.visible = false;
   scene.add(pressCone);
@@ -603,15 +621,44 @@ export function createRenderer3D(canvas) {
   const tmpColor = new THREE.Color();
   let lastCelebrating = null;
 
-  function setLine(line, pts) {
-    if (pts.length < 2) { line.visible = false; return; }
-    const attr = line.geometry.getAttribute('position');
-    const n = Math.min(pts.length, 24);
-    for (let i = 0; i < n; i++) attr.setXYZ(i, pts[i][0], pts[i][1], pts[i][2]);
-    line.geometry.setDrawRange(0, n);
-    attr.needsUpdate = true;
-    line.computeLineDistances();
-    line.visible = true;
+  const _up = new THREE.Vector3(0, 1, 0);
+  const _va = new THREE.Vector3(), _vb = new THREE.Vector3(), _vd = new THREE.Vector3();
+  // Lay a thick line's cylinder segments along a polyline. With `dash`
+  // set, each stretch is chopped into dashes first (the pass target and
+  // the predicted arc keep their dotted read, just fatter).
+  function setThickLine(L, pts, dash) {
+    const segPts = [];
+    if (pts.length >= 2) {
+      const capped = pts.slice(0, 24);
+      for (let i = 0; i + 1 < capped.length; i++) {
+        const a = capped[i], b = capped[i + 1];
+        if (!dash) { segPts.push([a, b]); continue; }
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]);
+        const dashLen = 1.7, gapLen = 1.05;
+        for (let t = 0; t < len; t += dashLen + gapLen) {
+          const f1 = t / len, f2 = Math.min(1, (t + dashLen) / len);
+          segPts.push([
+            [a[0] + (b[0] - a[0]) * f1, a[1] + (b[1] - a[1]) * f1, a[2] + (b[2] - a[2]) * f1],
+            [a[0] + (b[0] - a[0]) * f2, a[1] + (b[1] - a[1]) * f2, a[2] + (b[2] - a[2]) * f2],
+          ]);
+        }
+      }
+    }
+    const n = Math.min(segPts.length, L.segs.length);
+    for (let i = 0; i < L.segs.length; i++) {
+      const m = L.segs[i];
+      if (i >= n) { m.visible = false; continue; }
+      const [a, b] = segPts[i];
+      _va.set(a[0], a[1], a[2]); _vb.set(b[0], b[1], b[2]);
+      _vd.subVectors(_vb, _va);
+      const len = _vd.length();
+      if (len < 0.01) { m.visible = false; continue; }
+      m.position.copy(_va).add(_vb).multiplyScalar(0.5);
+      m.quaternion.setFromUnitVectors(_up, _vd.normalize());
+      m.scale.set(L.radius, len, L.radius);
+      m.visible = true;
+    }
+    L.group.visible = n > 0;
   }
 
   function syncCrowd(state) {
@@ -623,7 +670,7 @@ export function createRenderer3D(canvas) {
       lastCelebrating = celebrating;
       for (let i = 0; i < stadium.crowdBase.length; i++) {
         const inZone = (stadium.crowdBase[i].side > 0) === goalEast;
-        if (celebrating && inZone) stadium.crowdBody.setColorAt(i, tmpColor.set(TEAMS[scorer].color));
+        if (celebrating && inZone) stadium.crowdBody.setColorAt(i, tmpColor.set(KIT3D[scorer].color));
         else stadium.crowdBody.setColorAt(i, tmpColor.set(paletteAt(i)));
       }
       if (stadium.crowdBody.instanceColor) stadium.crowdBody.instanceColor.needsUpdate = true;
@@ -650,13 +697,14 @@ export function createRenderer3D(canvas) {
   }
   function paletteAt(i) {
     const h = crowdHash(i + 900);
-    return h < 0.4 ? '#e53238' : h < 0.75 ? '#f2f2f2' : '#2b6fe0';
+    return h < 0.4 ? '#ff1f26' : h < 0.75 ? '#f2f2f2' : '#0a4bd6';
   }
 
   function syncFigure(p, state) {
     let f = figures.get(p.id);
     if (!f) {
       f = buildFigure(p);
+      f.group.scale.setScalar(1.5); // players are the subject, not the stadium
       figures.set(p.id, f);
       scene.add(f.group);
       const m = buildMarkers(p);
@@ -671,14 +719,14 @@ export function createRenderer3D(canvas) {
     f.legs[1].rotation.z = -swing * 0.55;
     f.arms[0].rotation.z = -swing * 0.38;
     f.arms[1].rotation.z = swing * 0.38;
-    f.kitMat.color.set(p.stamina <= 1 ? TEAMS[p.team].dark : TEAMS[p.team].color); // exhausted: the kit sinks
+    f.kitMat.color.set(p.stamina <= 1 ? KIT3D[p.team].dark : KIT3D[p.team].color); // exhausted: the kit sinks
     m.group.position.set(wx(p.x), 0, wz(p.y));
     m.ring.visible = !!p.controlled;
     m.tri.visible = !!p.controlled;
-    if (p.controlled) m.tri.position.y = 4.6 + Math.sin(state.now * 5) * 0.14;
+    if (p.controlled) m.tri.position.y = 7.1 + Math.sin(state.now * 5) * 0.2;
     const frac = Math.max(0, p.stamina / 100);
     m.barFg.scale.x = Math.max(0.001, frac);
-    m.barFg.position.x = -(1 - frac) * 0.95;
+    m.barFg.position.x = -(1 - frac) * 1.35;
     m.barFg.material.color.set(p.stamina > 50 ? '#37d67a' : p.stamina > 20 ? '#ffd60a' : '#ff5a3c');
   }
 
@@ -689,20 +737,20 @@ export function createRenderer3D(canvas) {
     ball.rotation.x += b.vy * 0.0004;
     // Pass target line.
     if (b.targetLine && b.targetLineT > 0) {
-      setLine(targetLine, [
-        [wx(b.targetLine.x1), 0.12, wz(b.targetLine.y1)],
-        [wx(b.targetLine.x2), 0.12, wz(b.targetLine.y2)],
-      ]);
+      setThickLine(targetLine, [
+        [wx(b.targetLine.x1), 0.3, wz(b.targetLine.y1)],
+        [wx(b.targetLine.x2), 0.3, wz(b.targetLine.y2)],
+      ], true);
       targetDot.position.set(wx(b.targetLine.x2), 0.1, wz(b.targetLine.y2));
       targetDot.visible = true;
     } else {
-      targetLine.visible = false;
+      setThickLine(targetLine, []);
       targetDot.visible = false;
     }
     // Flight trail along the ground the ball has covered.
     if (b.trail.length > 1) {
-      setLine(trailLine, b.trail.map((pt) => [wx(pt.x), 0.35, wz(pt.y)]));
-    } else trailLine.visible = false;
+      setThickLine(trailLine, b.trail.map((pt) => [wx(pt.x), 0.35, wz(pt.y)]), false);
+    } else setThickLine(trailLine, []);
     // Predicted arc: the rest of the flight while airborne, or the shot
     // that would happen on release while Space is charging.
     let predict = null;
@@ -730,8 +778,8 @@ export function createRenderer3D(canvas) {
         if (z <= 0) { pts.push([wx(px), 0.9, wz(py)]); break; }
         pts.push([wx(px), 0.9 + z / S, wz(py)]);
       }
-      setLine(arcLine, pts);
-    } else arcLine.visible = false;
+      setThickLine(arcLine, pts, true);
+    } else setThickLine(arcLine, []);
     // Press marker.
     const owner = b.owner;
     let presser = null, bd = Infinity;
@@ -744,14 +792,8 @@ export function createRenderer3D(canvas) {
     }
     if (presser && bd <= 190) {
       pressCone.visible = true;
-      pressCone.position.set(wx(presser.x), 4.35 + Math.sin(state.now * 6) * 0.14, wz(presser.y));
+      pressCone.position.set(wx(presser.x), 6.8 + Math.sin(state.now * 6) * 0.2, wz(presser.y));
     } else pressCone.visible = false;
-  }
-
-  const projV = typeof THREE !== 'undefined' ? new THREE.Vector3() : null;
-  function projectToHud(x, y) {
-    projV.set(wx(x), 4.4, wz(y)).project(camera);
-    return { x: (projV.x * 0.5 + 0.5) * VIEW_W, y: (-projV.y * 0.5 + 0.5) * VIEW_H };
   }
 
   function syncHud(state) {
@@ -773,18 +815,17 @@ export function createRenderer3D(canvas) {
       hud.notice.textContent = state.restartNotice;
     } else hud.notice.style.display = 'none';
     hud.help.style.display = state.phase === 'play' ? 'block' : 'none';
-    // Power gauge: over the ball while charging, then parked over the
-    // shooter for a beat after the shot — projected from the 3D scene.
+    // Power gauge: a fixed HUD bar at the bottom centre of the screen —
+    // it fills while Space charges and lingers a beat after the shot.
+    // (It used to be projected over the shooter, where it read as a red
+    // rectangle floating on the grass.)
     let gauge = null;
-    if (state.phase === 'play' && state.powerCharge > 0.05) gauge = { x: state.ball.x, y: state.ball.y, f: state.powerCharge };
-    else if (state.shotGaugeT > 0) gauge = { x: state.shotGaugeX, y: state.shotGaugeY, f: state.shotGaugePower };
-    if (gauge) {
-      const pt = projectToHud(gauge.x, gauge.y);
+    if (state.phase === 'play' && state.powerCharge > 0.05) gauge = state.powerCharge;
+    else if (state.shotGaugeT > 0) gauge = state.shotGaugePower;
+    if (gauge !== null) {
       hud.gauge.style.display = 'block';
-      hud.gauge.style.left = `${pt.x - 34}px`;
-      hud.gauge.style.top = `${pt.y - 56}px`;
-      hud.gaugeFill.style.width = `${gauge.f * 100}%`;
-      hud.gaugeFill.style.background = gauge.f > 0.75 ? '#ff5a3c' : '#ffd60a';
+      hud.gaugeFill.style.width = `${gauge * 100}%`;
+      hud.gaugeFill.style.background = gauge > 0.75 ? '#ff5a3c' : '#ffd60a';
     } else hud.gauge.style.display = 'none';
     // FULL TIME panel.
     if (state.phase === 'fulltime') {
@@ -802,18 +843,21 @@ export function createRenderer3D(canvas) {
     syncBall(state);
     syncCrowd(state);
     paintScoreboard(board, state);
-    // Broadcast camera: high and south, leaning toward the ball with a
-    // gentle pan and the merest push-in, never enough to turn the
-    // controls around — screen-up stays pitch -y.
-    const tx = Math.max(-12, Math.min(12, wx(state.ball.x) * 0.3));
-    const tz = Math.max(-5, Math.min(5, wz(state.ball.y) * 0.3));
-    const targetPos = { x: tx * 0.82, y: 76, z: 79 + tz };
+    // Broadcast camera: lower and closer than a full-stadium postcard,
+    // so the players fill the frame. It pans with the ball and pushes
+    // in as the ball nears either goal — the attack is the story — but
+    // never enough to turn the controls around: screen-up stays -y.
+    const bx = wx(state.ball.x), bz = wz(state.ball.y);
+    const tx = Math.max(-14, Math.min(14, bx * 0.38));
+    const tz = Math.max(-6, Math.min(6, bz * 0.35));
+    const zoom = 1 - 0.13 * Math.min(1, Math.abs(bx) / 55);
+    const targetPos = { x: tx, y: 59 * zoom, z: tz - 6 + 79 * zoom };
     if (!camPos) camPos = { ...targetPos };
     camPos.x += (targetPos.x - camPos.x) * 0.06;
     camPos.y += (targetPos.y - camPos.y) * 0.06;
     camPos.z += (targetPos.z - camPos.z) * 0.06;
     camera.position.set(camPos.x, camPos.y, camPos.z);
-    camera.lookAt(tx, 0, tz - 5);
+    camera.lookAt(tx, 0, tz - 6);
     renderer.render(scene, camera);
     syncHud(state);
   }
