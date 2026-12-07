@@ -151,10 +151,16 @@ export function updateBall(state, dt) {
     ball.trail.shift();
   }
 
-  // Trapping: a nearby player collects a slow-enough ball.
-  if (state.now >= ball.noTrapUntil) {
+  // Trapping: a nearby player collects a slow-enough ball — but only once
+  // it is down at boot height. A ball still sailing at head height (a punt,
+  // a rising shot) flies over the man in its path instead of sticking to
+  // him, the same height rule goalCheck uses for the goal line.
+  if (state.now >= ball.noTrapUntil && ball.z <= 30) {
     for (const p of state.players) {
       if (p.stagger > 0) continue;
+      // A keeper who just punted the ball away may not instantly re-collect
+      // his own outlet — that loop is what froze matches (see ai.js).
+      if (p.role === 'GK' && state.now < (p.noCatchUntil || 0)) continue;
       const d = Math.hypot(p.x - ball.x, p.y - ball.y);
       if (d < BALL_R + 15 && ballSpeed(ball) < 520) {
         ball.owner = p;

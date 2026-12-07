@@ -22,6 +22,8 @@ export function createPlayers() {
         dir: teamKey === 'home' ? 0 : Math.PI, // facing the opponent goal
         speed: spot.speed, stamina: STAMINA_MAX,
         stagger: 0, tackleReady: 0, controlled: false,
+        releaseAt: 0, // GK only: when a held ball must be distributed
+        noCatchUntil: 0, // GK only: brief no-recollect window after an outlet
         sprinting: false,
       });
     }

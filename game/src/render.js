@@ -17,43 +17,113 @@ function roundRect(ctx, x, y, w, h, r) {
   ctx.closePath();
 }
 
-function drawCrowd(ctx, state, t) {
-  // Four stands of dots around the pitch. On a goal the whole crowd hops,
-  // and the end around the goal that was scored turns the scorer's colour,
-  // leaps higher and throws white paper flecks — a celebration a still
-  // frame can read, not just a blur of bouncing dots.
+const STAND_SHADES = ['#2e3d4f', '#263446'];
+
+function drawStands(ctx, state, t) {
+  // Tiered stands on all four sides of the pitch: every row of seats sits
+  // on its own concrete step — a shaded band with a lit front edge — and
+  // the crowd dots are seated in regular rows on those steps, not
+  // scattered around the grass. On a goal the whole crowd hops, and the
+  // end around the goal that was scored turns the scorer's colour, leaps
+  // higher and throws white paper flecks — a celebration a still frame
+  // can read, not just a blur of bouncing dots.
   const celebrating = state.phase === 'goal' || state.shotMode === '3';
   const scorer = state.goalScorer === 'away' ? 'away' : 'home';
   const scorerColor = TEAMS[scorer].color;
   const goalRight = scorer === 'home'; // home scores into the right-hand goal
   const midX = PITCH.x + PITCH.w / 2;
-  const stands = [
-    { x0: PITCH.x, y0: PITCH.y - 34, x1: PITCH.x + PITCH.w, y1: PITCH.y - 10, n: 130, end: 'span' },
-    { x0: PITCH.x, y0: PITCH.y + PITCH.h + 10, x1: PITCH.x + PITCH.w, y1: PITCH.y + PITCH.h + 34, n: 130, end: 'span' },
-    { x0: PITCH.x - 46, y0: PITCH.y, x1: PITCH.x - 14, y1: PITCH.y + PITCH.h, n: 56, end: 'left' },
-    { x0: PITCH.x + PITCH.w + 14, y0: PITCH.y, x1: PITCH.x + PITCH.w + 46, y1: PITCH.y + PITCH.h, n: 56, end: 'right' },
-  ];
-  let i = 0;
-  for (const s of stands) {
-    for (let k = 0; k < s.n; k++, i++) {
-      const h1 = crowdHash(i), h2 = crowdHash(i + 500), h3 = crowdHash(i + 900);
-      const x = s.x0 + h1 * (s.x1 - s.x0);
-      let y = s.y0 + h2 * (s.y1 - s.y0);
-      const inZone = s.end === 'span' ? (goalRight ? x > midX : x < midX) : (s.end === (goalRight ? 'right' : 'left'));
-      let r = 3.4;
-      if (celebrating && inZone) {
-        // The scoring end: team colours, bigger dots, a real leap with
-        // lift-off — unmistakably not the crowd's resting state.
-        y -= 6 + Math.abs(Math.sin(t * 9 + h3 * 6)) * 16 * (0.5 + h3);
-        r = 4.4;
-        ctx.fillStyle = h3 < 0.85 ? scorerColor : '#ffffff';
-      } else {
-        if (celebrating) y -= Math.abs(Math.sin(t * 9 + h3 * 6)) * 9 * h3;
-        ctx.fillStyle = h3 < 0.4 ? '#e53238' : h3 < 0.75 ? '#f2f2f2' : '#2b6fe0';
-      }
-      ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  let i = 0; // crowd index: every dot's jitter and colour derive from crowdHash
+
+  // The bowl: one concrete base under all four stands, then an apron of
+  // darker turf between the stands and the pitch lines.
+  ctx.fillStyle = '#1b2837';
+  roundRect(ctx, 6, 66, VIEW_W - 12, 698, 12); ctx.fill();
+  ctx.fillStyle = '#1a5c29';
+  ctx.fillRect(PITCH.x - 12, PITCH.y - 10, PITCH.w + 24, PITCH.h + 20);
+
+  function dot(x, y, end) {
+    const h3 = crowdHash(i + 900);
+    i++;
+    const inZone = end === 'span' ? (goalRight ? x > midX : x < midX) : (end === (goalRight ? 'right' : 'left'));
+    let r = 3.2, yy = y;
+    if (celebrating && inZone) {
+      // The scoring end: team colours, bigger dots, a real leap with
+      // lift-off — unmistakably not the crowd's resting state.
+      yy -= 6 + Math.abs(Math.sin(t * 9 + h3 * 6)) * 16 * (0.5 + h3);
+      r = 4.4;
+      ctx.fillStyle = h3 < 0.85 ? scorerColor : '#ffffff';
+    } else {
+      if (celebrating) yy -= Math.abs(Math.sin(t * 9 + h3 * 6)) * 9 * h3;
+      ctx.fillStyle = h3 < 0.4 ? '#e53238' : h3 < 0.75 ? '#f2f2f2' : '#2b6fe0';
+    }
+    ctx.beginPath(); ctx.arc(x, yy, r, 0, Math.PI * 2); ctx.fill();
+  }
+
+  // A row of seats: dots at regular intervals with a small hash jitter,
+  // aligned along the step they sit on.
+  function rowDots(y, x0, x1, n, end) {
+    const step = (x1 - x0) / n;
+    for (let k = 0; k < n; k++) {
+      const jx = (crowdHash(i * 7 + 11) - 0.5) * step * 0.55;
+      const jy = (crowdHash(i * 7 + 23) - 0.5) * 4;
+      dot(x0 + (k + 0.5) * step + jx, y + jy, end);
     }
   }
+  function colDots(x, y0, y1, n, end) {
+    const step = (y1 - y0) / n;
+    for (let k = 0; k < n; k++) {
+      const jy = (crowdHash(i * 7 + 11) - 0.5) * step * 0.55;
+      const jx = (crowdHash(i * 7 + 23) - 0.5) * 4;
+      dot(x + jx, y0 + (k + 0.5) * step + jy, end);
+    }
+  }
+
+  // One step of a stand: a shaded band with a lit front edge.
+  function hStep(x, y, w, shade) {
+    ctx.fillStyle = shade;
+    ctx.fillRect(x, y - 7, w, 14);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(x, y + 5, w, 2);
+  }
+  function vStep(x, y, h, shade, frontDir) {
+    ctx.fillStyle = shade;
+    ctx.fillRect(x - 8, y, 16, h);
+    ctx.fillStyle = 'rgba(255,255,255,0.10)';
+    ctx.fillRect(frontDir > 0 ? x + 6 : x - 8, y, 2, h);
+  }
+
+  // Top stand: four steps; the stadium scoreboard board is mounted in the
+  // middle of it (drawn separately, over the centre steps), so the crowd
+  // rows flank the board on both sides.
+  const topRows = [82, 95, 108, 121];
+  for (let r = 0; r < topRows.length; r++) hStep(PITCH.x, topRows[r], PITCH.w, STAND_SHADES[r % 2]);
+  for (const y of topRows) {
+    rowDots(y, PITCH.x + 10, 348, 16, 'span');
+    rowDots(y, 932, PITCH.x + PITCH.w - 10, 16, 'span');
+  }
+
+  // Bottom stand: six steps of crowd the full width of the pitch.
+  const botRows = [690, 702, 714, 726, 738, 750];
+  for (let r = 0; r < botRows.length; r++) hStep(PITCH.x, botRows[r], PITCH.w, STAND_SHADES[r % 2]);
+  for (const y of botRows) rowDots(y, PITCH.x + 10, PITCH.x + PITCH.w - 10, 72, 'span');
+
+  // Side stands behind each goal: four steps deep, seats in columns. The
+  // goal nets are drawn later, in front of the crowd behind them.
+  const leftCols = [24, 40, 56, 72];
+  const rightCols = [VIEW_W - 24, VIEW_W - 40, VIEW_W - 56, VIEW_W - 72];
+  for (let c = 0; c < 4; c++) {
+    vStep(leftCols[c], PITCH.y, PITCH.h, STAND_SHADES[c % 2], 1);
+    vStep(rightCols[c], PITCH.y, PITCH.h, STAND_SHADES[c % 2], -1);
+  }
+  for (const x of leftCols) colDots(x, PITCH.y + 14, PITCH.y + PITCH.h - 14, 36, 'left');
+  for (const x of rightCols) colDots(x, PITCH.y + 14, PITCH.y + PITCH.h - 14, 36, 'right');
+
+  // Team flags at the two ends of the top stand.
+  for (const [fx, color] of [[PITCH.x + 4, '#e53238'], [PITCH.x + PITCH.w - 30, '#2b6fe0']]) {
+    ctx.fillStyle = '#d8d8d8'; ctx.fillRect(fx, 70, 2, 26);
+    ctx.fillStyle = color; ctx.fillRect(fx + 2, 70, 24, 14);
+  }
+
   if (celebrating) {
     // Paper flecks scattered over the celebrating end, white and team
     // colour, big enough to read in a shrunken still.
@@ -67,13 +137,45 @@ function drawCrowd(ctx, state, t) {
       ctx.fillRect(fx, fy, 3 + h3 * 4, 5 + h3 * 6);
     }
   }
-  // Team flags along the top stand.
-  for (let k = 0; k < 8; k++) {
-    const x = PITCH.x + 90 + k * 130;
-    ctx.fillStyle = k % 2 === 0 ? '#e53238' : '#2b6fe0';
-    ctx.fillRect(x, PITCH.y - 52, 26, 15);
-    ctx.fillStyle = '#d8d8d8'; ctx.fillRect(x, PITCH.y - 52, 2, 30);
+}
+
+// The stadium's own scoreboard, mounted in the middle of the top stand:
+// team names, the score and the clock, big and contrasty enough to read
+// from the board alone (the HUD bar at the very top repeats them). At the
+// whistle the clock slot shows FULL TIME instead.
+function drawStadiumBoard(ctx, state) {
+  const bx = 360, by = 71, bw = 560, bh = 54;
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  roundRect(ctx, bx + 3, by + 4, bw, bh, 8); ctx.fill();
+  ctx.fillStyle = '#0b1526';
+  roundRect(ctx, bx, by, bw, bh, 8); ctx.fill();
+  ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 2;
+  roundRect(ctx, bx, by, bw, bh, 8); ctx.stroke();
+  ctx.textBaseline = 'middle';
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#8fa8c8'; ctx.font = '700 10px Arial, sans-serif';
+  ctx.fillText('POCKET PITCH STADIUM', bx + bw / 2, by + 10);
+  const cy = by + 34;
+  ctx.textAlign = 'left';
+  if (state.phase === 'fulltime') {
+    ctx.fillStyle = '#ffd60a'; ctx.font = '900 16px Arial, sans-serif';
+    ctx.fillText('FULL TIME', bx + 18, cy);
+  } else {
+    const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN;
+    const blink = lowTime && Math.floor(state.now * 2.5) % 2 === 0;
+    ctx.fillStyle = blink ? '#ff5a3c' : '#ffd60a';
+    ctx.font = '900 25px "Courier New", monospace';
+    ctx.fillText(clockText(state), bx + 18, cy);
   }
+  ctx.fillStyle = '#ff6b6e'; ctx.font = '900 25px Arial, sans-serif';
+  ctx.textAlign = 'right';
+  ctx.fillText('COMETS', 592, cy);
+  ctx.fillStyle = '#ffffff'; ctx.font = '900 31px Arial, sans-serif';
+  ctx.textAlign = 'center';
+  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, 640, cy);
+  ctx.fillStyle = '#6ea8ff'; ctx.font = '900 25px Arial, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('WAVES', 688, cy);
 }
 
 function drawPitch(ctx) {
@@ -327,10 +429,10 @@ function drawBanners(ctx, state) {
   }
   if (state.restartNoticeT > 0 && state.phase === 'play') {
     ctx.fillStyle = 'rgba(16,28,51,0.85)';
-    roundRect(ctx, VIEW_W / 2 - 110, 96, 220, 40, 10); ctx.fill();
+    roundRect(ctx, VIEW_W / 2 - 110, PITCH.y + 12, 220, 40, 10); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.font = '700 20px Arial, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(state.restartNotice, VIEW_W / 2, 116);
+    ctx.fillText(state.restartNotice, VIEW_W / 2, PITCH.y + 32);
   }
   if (state.phase === 'fulltime') {
     ctx.fillStyle = 'rgba(8,14,28,0.72)';
@@ -397,9 +499,10 @@ function drawHelp(ctx, state) {
 }
 
 export function render(ctx, state) {
-  ctx.fillStyle = '#12351a';
+  ctx.fillStyle = '#0b1119';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-  drawCrowd(ctx, state, state.now);
+  drawStands(ctx, state, state.now);
+  drawStadiumBoard(ctx, state);
   drawPitch(ctx);
   drawGoals(ctx);
   for (const p of state.players) drawPlayer(ctx, p, state.now);

@@ -2,7 +2,7 @@
 // each side sends at most one presser, the rest hold goal-side shape, and
 // the ball carrier's teammates make runs into space instead of standing still.
 import { GOAL_CY, PITCH, SHOT_RANGE } from './config.js';
-import { doPass, doShoot } from './ball.js';
+import { doPass, doShoot, kickBall } from './ball.js';
 import { formationSpot, goalkeeperOf, movePlayerToward, teamOf } from './players.js';
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
@@ -16,11 +16,79 @@ function nearestTo(list, x, y) {
   return best;
 }
 
+// How close the nearest opponent comes to the straight line from the
+// keeper to a candidate receiver — a lane with a man standing in it is
+// not an outlet, however open the man at the end of it is.
+function laneClearance(state, gk, to) {
+  const dx = to.x - gk.x, dy = to.y - gk.y;
+  const len2 = dx * dx + dy * dy || 1;
+  let min = Infinity;
+  for (const f of state.players) {
+    if (f.team === gk.team) continue;
+    let t = ((f.x - gk.x) * dx + (f.y - gk.y) * dy) / len2;
+    t = Math.max(0, Math.min(1, t));
+    min = Math.min(min, Math.hypot(f.x - (gk.x + dx * t), f.y - (gk.y + dy * t)));
+  }
+  return min;
+}
+
+// The keeper's outlet: play the ball to the most open outfield teammate,
+// biased upfield so it leaves the box instead of dropping at a marked man's
+// feet. A long outlet is a real punt — pace on it and height (z) so it
+// sails over the press; a short one is a firm pass along the ground.
+function distributeFromKeeper(state, gk) {
+  const ball = state.ball;
+  let best = null, bestScore = -Infinity;
+  for (const p of teamOf(state, gk.team)) {
+    if (p === gk) continue;
+    let nearestFoe = Infinity;
+    for (const f of state.players) {
+      if (f.team === gk.team) continue;
+      nearestFoe = Math.min(nearestFoe, Math.hypot(f.x - p.x, f.y - p.y));
+    }
+    const forward = (p.x - gk.x) * (gk.team === 'home' ? 1 : -1);
+    const score = nearestFoe + laneClearance(state, gk, p) + forward * 0.4;
+    if (score > bestScore) { bestScore = score; best = p; }
+  }
+  if (!best) return;
+  const dx = best.x - ball.x, dy = best.y - ball.y;
+  const d = Math.hypot(dx, dy) || 1;
+  const punt = d > 320;
+  const speed = punt ? 660 : Math.max(380, Math.min(560, d * 1.8));
+  ball.lastTouch = gk.team;
+  kickBall(state, ball, (dx / d) * speed, (dy / d) * speed, punt ? 300 : 70);
+  // Nobody traps it the instant it leaves his hands — but the window is
+  // half the flight time, so the intended receiver CAN collect a short
+  // outlet on arrival instead of watching it roll past his feet.
+  ball.noTrapUntil = state.now + Math.min(0.35, (d / speed) * 0.5);
+  gk.noCatchUntil = state.now + 1.5; // and the keeper cannot re-collect his own outlet
+  state.audio.kick(punt ? 0.9 : 0.5);
+}
+
 // Goalkeeper: shuffle along his line tracking the ball, dive at a fast shot.
 function updateGoalkeeper(state, gk, dt) {
   const ball = state.ball;
   const goalX = gk.team === 'home' ? PITCH.x + 14 : PITCH.x + PITCH.w - 14;
   const targetY = clamp(ball.y, GOAL_CY - 62, GOAL_CY + 62);
+
+  // Holding the ball — caught it, trapped a slow roller, or took a goal
+  // kick: after a short beat he MUST distribute it. The old code only
+  // punted inside the catch branch (free ball, that exact frame), so a
+  // keeper who gained the ball any other way — the generic trap in
+  // ball.js, or a goal kick in match.js — owned it forever and the match
+  // froze with the ball glued to his feet.
+  if (ball.owner === gk) {
+    if (!gk.releaseAt) gk.releaseAt = state.now + 0.8 + Math.random() * 0.4; // holds 0.8–1.2s
+    // Step a pace out of the goal mouth while he picks the outlet.
+    movePlayerToward(gk, goalX + (gk.team === 'home' ? 24 : -24), targetY, dt, false);
+    if (state.now >= gk.releaseAt) {
+      gk.releaseAt = 0;
+      distributeFromKeeper(state, gk);
+    }
+    return;
+  }
+  gk.releaseAt = 0;
+
   const incoming = !ball.owner && Math.abs(ball.vx) > 380 &&
     ((gk.team === 'home' && ball.vx < 0 && ball.x < PITCH.x + 320) ||
      (gk.team === 'away' && ball.vx > 0 && ball.x > PITCH.x + PITCH.w - 320));
@@ -31,18 +99,13 @@ function updateGoalkeeper(state, gk, dt) {
   } else {
     movePlayerToward(gk, goalX, targetY, dt, false);
   }
-  // Caught it (a slow ball rolls into his hands): punt it upfield.
-  if (!ball.owner && Math.hypot(gk.x - ball.x, gk.y - ball.y) < 26 && Math.hypot(ball.vx, ball.vy) < 520) {
+  // Caught it (a slow ball rolls into his hands): he holds it, and the
+  // hold-and-distribute logic above lets it go again a beat later.
+  if (!ball.owner && state.now >= (gk.noCatchUntil || 0) && ball.z < 60 &&
+      Math.hypot(gk.x - ball.x, gk.y - ball.y) < 26 && Math.hypot(ball.vx, ball.vy) < 520) {
     ball.owner = gk;
     ball.lastTouch = gk.team;
-    const mate = teamOf(state, gk.team).find((p) => p.role === 'MF');
-    if (mate) {
-      const dx = mate.x - ball.x, dy = mate.y - ball.y;
-      const d = Math.hypot(dx, dy) || 1;
-      ball.owner = null;
-      ball.vx = (dx / d) * 520; ball.vy = (dy / d) * 520;
-      ball.noTrapUntil = state.now + 0.25;
-    }
+    ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;
   }
 }
 
@@ -70,10 +133,13 @@ function updateCpuOutfield(state, dt) {
     }
   } else {
     // Without the ball: one presser hunts the carrier (or the loose ball),
-    // the rest drop goal-side into shape.
+    // the rest drop goal-side into shape. While a keeper holds the ball
+    // nobody charges him — the presser holds shape too and waits for the
+    // outlet, so the box never turns into a frozen scrum.
     const presser = nearestTo(cpu, ball.x, ball.y);
+    const keeperHolds = carrier && carrier.role === 'GK';
     for (const p of cpu) {
-      if (p === presser) {
+      if (p === presser && !keeperHolds) {
         movePlayerToward(p, ball.x, ball.y, dt, true);
       } else {
         const spot = formationSpot('away', state.players.indexOf(p) - 5, ball.x);
@@ -81,8 +147,9 @@ function updateCpuOutfield(state, dt) {
         movePlayerToward(p, gx, spot.y, dt, false);
       }
     }
-    // The presser tackles when he arrives.
-    if (presser && carrier && carrier.team === 'home') {
+    // The presser tackles when he arrives (never the keeper: his outlet
+    // is on a timer, tackling him would just restart the hold).
+    if (presser && carrier && carrier.team === 'home' && carrier.role !== 'GK') {
       const d = Math.hypot(presser.x - carrier.x, presser.y - carrier.y);
       if (d < 30 && Math.random() < dt * 2.0) {
         carrier.stagger = 0.4;
