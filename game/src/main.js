@@ -5,7 +5,8 @@
 // the default) and the original 2D canvas view (render.js). ?renderer=2d
 // picks the 2D view; if WebGL is unavailable the game falls back to it.
 //
-// MECHANICS (each lives in the file named): 7-a-side in a 3-2-1 —
+// MECHANICS (each lives in the file named): a pre-match title card
+// waits for a click or Enter before kick-off (title.js); 7-a-side in a 3-2-1 —
 // charged shots — hold Space to fill the power gauge, release to shoot
 // (ball.js); stamina — sprinting drains it and an empty tank slows a
 // man down (players.js); counter-press and support runs — tactics.js
@@ -33,6 +34,7 @@ import { render } from './render.js';
 import { createRenderer3D } from './render3d.js';
 import { createRadar } from './radar.js';
 import { createBroadcast } from './broadcast.js';
+import { createTitle } from './title.js';
 import { applyShot } from './shots.js';
 
 const canvas = document.getElementById('game');
@@ -77,13 +79,28 @@ if (shot) {
 } else {
   let last = performance.now();
   let shotChargeT = 0;
+  // The pre-match title card (title.js): the match waits frozen at
+  // kick-off — the loop draws the posed stadium behind the card but
+  // does not step the world — until the user clicks the card or
+  // presses Enter. Shot mode never reaches this branch, and the
+  // balance harness drives the modules directly, so nothing
+  // automated can stall waiting on the card.
+  let started = false;
+  const title = createTitle(canvas.parentElement, () => { started = true; });
+  radar.el.style.visibility = 'hidden';
+  broadcast.el.style.visibility = 'hidden';
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    step(dt);
+    if (!started && input.hit('Enter')) title.start();
+    if (started) {
+      radar.el.style.visibility = 'visible';
+      broadcast.el.style.visibility = 'visible';
+      step(dt);
+      radar.update(state);
+      broadcast.update(state);
+    }
     drawFrame();
-    radar.update(state);
-    broadcast.update(state);
     input.consume();
     requestAnimationFrame(frame);
   }

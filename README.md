@@ -11,8 +11,12 @@ first to brag: build up through midfield, sprint until your legs go,
 and put it past a keeper who actually dives.
 
 - **Home (red) vs Away (blue)**, 3-2-1 formations: GK, three DF, two MF, FW.
-- A real match clock: 3:00 down to FULL TIME, with a stats screen (score,
-  shots, possession) and a Play Again button when it ends.
+- A broadcast pre-match title card — the fixture, both 3-2-1s and the
+  key men — waits for a click or Enter before kick-off.
+- A real match clock: 3:00 down to FULL TIME, with an end screen that
+  straps the winner in his own colour over the score, lists every
+  scorer in order, draws possession as a two-colour bar beside the
+  shot count, and offers a Play Again button when it ends.
 - Televised like it matters: a TV-style score bug and LIVE pill, a match
   momentum strip plotted from the real possession flow, a lower-third
   ticker for kick-offs, goals and big saves, a live position radar, and a

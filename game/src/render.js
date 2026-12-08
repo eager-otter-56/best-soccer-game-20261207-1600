@@ -4,7 +4,7 @@
 // the GOAL! / FULL TIME screens. Everything is drawn from state,
 // nothing is an image.
 import { GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
-import { clockText, goalScorerText, possessionPct } from './match.js';
+import { clockText, goalLogText, goalScorerText, possessionPct } from './match.js';
 import { shotAimY } from './ball.js';
 
 const STRIPES = 12;
@@ -20,6 +20,12 @@ function roundRect(ctx, x, y, w, h, r) {
 }
 
 const STAND_SHADES = ['#2e3d4f', '#263446'];
+
+// The stadium scoreboard's frame, shared by drawStands (whose top
+// rows flank it) and drawStadiumBoard (which paints it). The v3.8
+// pitch leaves the top bank only 30px deep, so the board rides the
+// very top edge of the stage, slimmer than it was.
+const BOARD = { x: 450, y: 1, w: 380, h: 24 };
 
 function drawStands(ctx, state, t) {
   // Tiered stands on all four sides of the pitch: every row of seats sits
@@ -39,11 +45,13 @@ function drawStands(ctx, state, t) {
   let i = 0; // crowd index: every dot's jitter and colour derive from crowdHash
 
   // The bowl: one concrete base under all four stands, then an apron of
-  // darker turf between the stands and the pitch lines.
+  // darker turf between the stands and the pitch lines. Since v3.8 the
+  // pitch takes almost the whole stage, so the bowl hugs the edges and
+  // every bank is shallower than it was — the room went to the grass.
   ctx.fillStyle = '#1b2837';
-  roundRect(ctx, 6, 36, VIEW_W - 12, 756, 12); ctx.fill();
+  roundRect(ctx, 4, 6, VIEW_W - 8, 788, 12); ctx.fill();
   ctx.fillStyle = '#1a5c29';
-  ctx.fillRect(PITCH.x - 12, PITCH.y - 10, PITCH.w + 24, PITCH.h + 20);
+  ctx.fillRect(PITCH.x - 10, PITCH.y - 8, PITCH.w + 20, PITCH.h + 16);
 
   function dot(x, y, end) {
     const h3 = crowdHash(i + 900);
@@ -96,37 +104,37 @@ function drawStands(ctx, state, t) {
     ctx.fillRect(frontDir > 0 ? x + 6 : x - 8, y, 2, h);
   }
 
-  // Top stand: two steps — the wider pitch leaves a shallower bank
-  // here; the stadium scoreboard board is mounted in the middle of it
-  // (drawn separately, over the centre steps), so the crowd rows flank
-  // the board on both sides.
-  const topRows = [50, 62];
+  // Top stand: two shallow steps — the v3.8 pitch leaves only a bank
+  // of 30px here; the stadium scoreboard board is mounted in the
+  // middle of it (drawn separately, over the centre steps), so the
+  // crowd rows flank the board on both sides.
+  const topRows = [14, 24];
   for (let r = 0; r < topRows.length; r++) hStep(PITCH.x, topRows[r], PITCH.w, STAND_SHADES[r % 2]);
   for (const y of topRows) {
-    rowDots(y, PITCH.x + 10, 418, 14, 'span');
-    rowDots(y, 862, PITCH.x + PITCH.w - 10, 14, 'span');
+    rowDots(y, PITCH.x + 10, BOARD.x - 14, 13, 'span');
+    rowDots(y, BOARD.x + BOARD.w + 14, PITCH.x + PITCH.w - 10, 13, 'span');
   }
 
-  // Bottom stand: four steps of crowd the full width of the pitch.
-  const botRows = [748, 760, 772, 784];
+  // Bottom stand: two steps of crowd the full width of the pitch.
+  const botRows = [782, 793];
   for (let r = 0; r < botRows.length; r++) hStep(PITCH.x, botRows[r], PITCH.w, STAND_SHADES[r % 2]);
-  for (const y of botRows) rowDots(y, PITCH.x + 10, PITCH.x + PITCH.w - 10, 72, 'span');
+  for (const y of botRows) rowDots(y, PITCH.x + 10, PITCH.x + PITCH.w - 10, 84, 'span');
 
-  // Side stands behind each goal: four steps deep, seats in columns. The
-  // goal nets are drawn later, in front of the crowd behind them.
-  const leftCols = [24, 40, 56, 72];
-  const rightCols = [VIEW_W - 24, VIEW_W - 40, VIEW_W - 56, VIEW_W - 72];
-  for (let c = 0; c < 4; c++) {
+  // Side stands behind each goal: two steps deep now, seats in
+  // columns. The goal nets are drawn later, in front of the crowd.
+  const leftCols = [9, 23];
+  const rightCols = [VIEW_W - 9, VIEW_W - 23];
+  for (let c = 0; c < leftCols.length; c++) {
     vStep(leftCols[c], PITCH.y, PITCH.h, STAND_SHADES[c % 2], 1);
     vStep(rightCols[c], PITCH.y, PITCH.h, STAND_SHADES[c % 2], -1);
   }
-  for (const x of leftCols) colDots(x, PITCH.y + 14, PITCH.y + PITCH.h - 14, 36, 'left');
-  for (const x of rightCols) colDots(x, PITCH.y + 14, PITCH.y + PITCH.h - 14, 36, 'right');
+  for (const x of leftCols) colDots(x, PITCH.y + 14, PITCH.y + PITCH.h - 14, 42, 'left');
+  for (const x of rightCols) colDots(x, PITCH.y + 14, PITCH.y + PITCH.h - 14, 42, 'right');
 
   // Team flags at the two ends of the top stand.
-  for (const [fx, color] of [[PITCH.x + 4, '#e53238'], [PITCH.x + PITCH.w - 30, '#2b6fe0']]) {
-    ctx.fillStyle = '#d8d8d8'; ctx.fillRect(fx, 40, 2, 20);
-    ctx.fillStyle = color; ctx.fillRect(fx + 2, 40, 24, 11);
+  for (const [fx, color] of [[PITCH.x + 4, '#e53238'], [PITCH.x + PITCH.w - 26, '#2b6fe0']]) {
+    ctx.fillStyle = '#d8d8d8'; ctx.fillRect(fx, 5, 2, 13);
+    ctx.fillStyle = color; ctx.fillRect(fx + 2, 5, 20, 9);
   }
 
   if (celebrating) {
@@ -137,7 +145,7 @@ function drawStands(ctx, state, t) {
       const fx = goalRight
         ? PITCH.x + PITCH.w * 0.52 + h1 * (PITCH.w * 0.48 + 44)
         : PITCH.x - 44 + h1 * (PITCH.w * 0.48 + 44);
-      const fy = PITCH.y - 36 + h2 * (PITCH.h + 72);
+      const fy = PITCH.y - 24 + h2 * (PITCH.h + 48);
       ctx.fillStyle = h3 < 0.7 ? 'rgba(255,255,255,0.95)' : scorerColor;
       ctx.fillRect(fx, fy, 3 + h3 * 4, 5 + h3 * 6);
     }
@@ -150,38 +158,35 @@ function drawStands(ctx, state, t) {
 // board is a touch smaller than it was. At the whistle the clock slot
 // shows FULL TIME instead.
 function drawStadiumBoard(ctx, state) {
-  const bx = 430, by = 28, bw = 420, bh = 36;
+  const { x: bx, y: by, w: bw, h: bh } = BOARD;
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  roundRect(ctx, bx + 3, by + 4, bw, bh, 8); ctx.fill();
+  roundRect(ctx, bx + 3, by + 3, bw, bh, 7); ctx.fill();
   ctx.fillStyle = '#0b1526';
-  roundRect(ctx, bx, by, bw, bh, 8); ctx.fill();
+  roundRect(ctx, bx, by, bw, bh, 7); ctx.fill();
   ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 2;
-  roundRect(ctx, bx, by, bw, bh, 8); ctx.stroke();
+  roundRect(ctx, bx, by, bw, bh, 7); ctx.stroke();
   ctx.textBaseline = 'middle';
-  ctx.textAlign = 'center';
-  ctx.fillStyle = '#8fa8c8'; ctx.font = '700 8px Arial, sans-serif';
-  ctx.fillText('POCKET PITCH STADIUM', bx + bw / 2, by + 8);
-  const cy = by + 24;
+  const cy = by + bh / 2 + 1;
   ctx.textAlign = 'left';
   if (state.phase === 'fulltime') {
     ctx.fillStyle = '#ffd60a'; ctx.font = '900 12px Arial, sans-serif';
-    ctx.fillText('FULL TIME', bx + 12, cy);
+    ctx.fillText('FULL TIME', bx + 10, cy);
   } else {
     const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN;
     const blink = lowTime && Math.floor(state.now * 2.5) % 2 === 0;
     ctx.fillStyle = blink ? '#ff5a3c' : '#ffd60a';
-    ctx.font = '900 17px "Courier New", monospace';
-    ctx.fillText(clockText(state), bx + 12, cy);
+    ctx.font = '900 15px "Courier New", monospace';
+    ctx.fillText(clockText(state), bx + 10, cy);
   }
-  ctx.fillStyle = '#ff6b6e'; ctx.font = '900 16px Arial, sans-serif';
+  ctx.fillStyle = '#ff6b6e'; ctx.font = '900 14px Arial, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText('COMETS', 592, cy);
-  ctx.fillStyle = '#ffffff'; ctx.font = '900 21px Arial, sans-serif';
+  ctx.fillText('COMETS', bx + bw / 2 - 34, cy);
+  ctx.fillStyle = '#ffffff'; ctx.font = '900 18px Arial, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, 640, cy);
-  ctx.fillStyle = '#6ea8ff'; ctx.font = '900 16px Arial, sans-serif';
+  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, bx + bw / 2, cy);
+  ctx.fillStyle = '#6ea8ff'; ctx.font = '900 14px Arial, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('WAVES', 688, cy);
+  ctx.fillText('WAVES', bx + bw / 2 + 34, cy);
 }
 
 function drawPitch(ctx) {
@@ -521,29 +526,63 @@ function drawBanners(ctx, state) {
     ctx.fillStyle = 'rgba(8,14,28,0.72)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     ctx.fillStyle = '#101c33';
-    roundRect(ctx, 340, 170, 600, 440, 20); ctx.fill();
+    roundRect(ctx, 340, 150, 600, 480, 20); ctx.fill();
     ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
-    roundRect(ctx, 340, 170, 600, 440, 20); ctx.stroke();
+    roundRect(ctx, 340, 150, 600, 480, 20); ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffd60a'; ctx.font = '900 52px Arial, sans-serif';
-    ctx.fillText('FULL TIME', 640, 224);
+    ctx.fillStyle = '#ffd60a'; ctx.font = '900 48px Arial, sans-serif';
+    ctx.fillText('FULL TIME', 640, 196);
+    // The winner gets a banner in his own colour, the way the
+    // broadcast graphic straps it under the whistle — a draw gets
+    // the neutral slate.
+    const homeWon = state.scoreHome > state.scoreAway;
+    const awayWon = state.scoreAway > state.scoreHome;
+    ctx.fillStyle = homeWon ? TEAMS.home.color : awayWon ? TEAMS.away.color : '#54677f';
+    roundRect(ctx, 400, 222, 480, 46, 10); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 27px Arial, sans-serif';
+    ctx.fillText(homeWon ? 'COMETS WIN!' : awayWon ? 'WAVES WIN!' : 'A DRAW', 640, 246);
     // The score line is measured and shrunk until it fits inside the
     // panel — a long scoreline must never spill over the frame again.
     const scoreLine = `${TEAMS.home.name} ${state.scoreHome} — ${state.scoreAway} ${TEAMS.away.name}`;
-    let scoreSize = 64;
+    let scoreSize = 56;
     ctx.fillStyle = '#ffffff'; ctx.font = `900 ${scoreSize}px Arial, sans-serif`;
     while (ctx.measureText(scoreLine).width > 540 && scoreSize > 28) {
       scoreSize -= 4;
       ctx.font = `900 ${scoreSize}px Arial, sans-serif`;
     }
-    ctx.fillText(scoreLine, 640, 308);
+    ctx.fillText(scoreLine, 640, 322);
+    // The scorer list, from the match's own goal log (match.js):
+    // every goal in order, split onto a second line at a separator
+    // when the string outgrows the panel.
+    const scorers = goalLogText(state);
+    if (scorers) {
+      ctx.fillStyle = '#ffe9a8'; ctx.font = '700 17px Arial, sans-serif';
+      if (ctx.measureText(scorers).width <= 540) {
+        ctx.fillText(scorers, 640, 362);
+      } else {
+        const parts = scorers.split('  ·  ');
+        const mid = Math.ceil(parts.length / 2);
+        ctx.fillText(parts.slice(0, mid).join('  ·  '), 640, 356);
+        ctx.fillText(parts.slice(mid).join('  ·  '), 640, 380);
+      }
+    }
+    // Possession as a bar in the two colours, not just two numbers.
     const poss = possessionPct(state);
-    ctx.fillStyle = '#cfe0f5'; ctx.font = '700 27px Arial, sans-serif';
-    ctx.fillText(`Shots   ${state.stats.shotsHome} — ${state.stats.shotsAway}`, 640, 382);
-    ctx.fillText(`Possession   ${poss}% — ${100 - poss}%`, 640, 424);
-    const winner = state.scoreHome > state.scoreAway ? 'COMETS WIN!' : state.scoreAway > state.scoreHome ? 'WAVES WIN!' : 'DRAW';
-    ctx.fillStyle = '#ffd60a'; ctx.font = '900 32px Arial, sans-serif';
-    ctx.fillText(winner, 640, 466);
+    ctx.fillStyle = '#9db4d8'; ctx.font = '700 13px Arial, sans-serif';
+    ctx.fillText('POSSESSION', 640, 404);
+    const barX = 440, barW = 400, barY = 414, barH = 17;
+    ctx.fillStyle = TEAMS.home.color;
+    roundRect(ctx, barX, barY, barW * (poss / 100), barH, 5); ctx.fill();
+    ctx.fillStyle = TEAMS.away.color;
+    roundRect(ctx, barX + barW * (poss / 100), barY, barW * (1 - poss / 100), barH, 5); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 13px Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(`${poss}%`, barX + 7, barY + barH / 2 + 1);
+    ctx.textAlign = 'right';
+    ctx.fillText(`${100 - poss}%`, barX + barW - 7, barY + barH / 2 + 1);
+    ctx.textAlign = 'center';
+    ctx.fillStyle = '#cfe0f5'; ctx.font = '700 24px Arial, sans-serif';
+    ctx.fillText(`Shots   ${state.stats.shotsHome} — ${state.stats.shotsAway}`, 640, 468);
     if (state.shotMode === '4') {
       // The staged full-time still carries the cup run under the
       // winner — as three round badges, not a line of small type:
@@ -552,7 +591,7 @@ function drawBanners(ctx, state) {
       const rounds = [['QF', '2-0'], ['SF', '3-1'], ['FINAL', '3-2']];
       ctx.textBaseline = 'middle';
       rounds.forEach(([label, score], i) => {
-        const bx = 640 + (i - 1) * 138, by = 508;
+        const bx = 640 + (i - 1) * 138, by = 520;
         if (i > 0) {
           ctx.fillStyle = '#ffd60a'; ctx.font = '900 22px Arial, sans-serif';
           ctx.fillText('›', bx - 69, by);
@@ -569,7 +608,7 @@ function drawBanners(ctx, state) {
     // Play Again button (click it, or press R). In the staged cup
     // still it rides lower to clear the cup-run badges; in a live
     // match it sits at 512, where main.js hit-tests it.
-    const btnY = state.shotMode === '4' ? 544 : 512;
+    const btnY = state.shotMode === '4' ? 556 : 512;
     ctx.fillStyle = '#e53238';
     roundRect(ctx, 520, btnY, 240, 56, 12); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.font = '900 26px Arial, sans-serif';

@@ -16,6 +16,7 @@ export function createMatch(audio) {
     lastPass: null, // {from, to, team, at} — set by ball.js doPass
     lastShot: null, // {player, team, at, time, speedKmh, xg, assist} — ball.js doShoot
     goalInfo: null, // the settled scorer line for the goal being celebrated
+    goalLog: [], // every goal, in order: {team, num, name, time} — the full-time scorer list reads this
     players: createPlayers(),
     ball: createBall(),
     audio,
@@ -160,6 +161,14 @@ export function updateMatch(state, dt) {
         time: state.time, speedKmh: null, xg: null, assist: null,
       };
     }
+    // File the goal in the match's scorer log — the one record both
+    // the live full-time screen and the staged one read back.
+    if (state.goalInfo && state.goalInfo.player) {
+      state.goalLog.push({
+        team: goal, num: state.goalInfo.player.num,
+        name: playerName(state.goalInfo.player), time: state.goalInfo.time,
+      });
+    }
     fileGoalTicker(state);
     state.phase = 'goal';
     state.phaseT = 0;
@@ -225,6 +234,15 @@ export function goalInfoText(state) {
   return s;
 }
 
+// The full-time scorer list — "0:52 RYO (COM) · 1:12 DAN (WAV) · ..."
+// — built here, once, from the goal log, so the 2D panel and the 3D
+// HUD print the same line and neither keeps its own copy.
+export function goalLogText(state) {
+  return (state.goalLog || [])
+    .map((g) => `${secondsText(g.time)} ${g.name} (${TEAMS[g.team].short})`)
+    .join('  ·  ');
+}
+
 export function possessionPct(state) {
   const total = state.stats.possHome + state.stats.possAway;
   if (total <= 0) return 50;
@@ -243,6 +261,7 @@ export function restartMatch(state) {
   // tactics clock, no half-charged gauge.
   state.lastPass = null; state.lastShot = null;
   state.goalScorer = null; state.goalInfo = null;
+  state.goalLog = [];
   state.tactics = null; // rebuilt by tactics.js on the next tick
   state.powerCharge = 0; state.shotGaugeT = 0;
   for (const p of state.players) {
