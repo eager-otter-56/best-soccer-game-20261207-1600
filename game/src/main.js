@@ -23,7 +23,10 @@
 // goals and big saves (broadcast.js, events filed by match.js / ai.js);
 // a telemetry strip along the bottom prints the match's running
 // counts — pass completion, presses won, shots, the carrier's stamina
-// (telemetry.js, counts filed by ball.js / ai.js / match.js).
+// (telemetry.js, counts filed by ball.js / ai.js / match.js); and at
+// the whistle the full-time panel adds player ratings, a player of
+// the match and a team xG bar, all computed from the per-player
+// match record (ratings.js).
 // The physics never knows which renderer is watching: the 2D fallback
 // mirrors the same state the 3D view draws.
 import { VIEW_H, VIEW_W } from './config.js';
@@ -126,7 +129,7 @@ if (shot) {
     if (state.phase === 'fulltime') {
       if (input.hit('KeyR')) restartMatch(state);
       if (input.mouse.leftPressed &&
-          input.mouse.x >= 520 && input.mouse.x <= 760 && input.mouse.y >= 512 && input.mouse.y <= 568) {
+          input.mouse.x >= 520 && input.mouse.x <= 760 && input.mouse.y >= 680 && input.mouse.y <= 728) {
         restartMatch(state);
       }
       updateMatch(state, dt);

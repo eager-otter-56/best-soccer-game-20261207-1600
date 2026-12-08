@@ -9,6 +9,7 @@
 // the pitch sees the game the same way round as the 2D view.
 import { GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
 import { clockText, goalLogText, goalScorerText, possessionPct } from './match.js';
+import { computeRatings, ratingColor } from './ratings.js';
 import { shotAimY } from './ball.js';
 
 const S = 10; // game pixels per world unit
@@ -64,31 +65,64 @@ function buildHud(stage) {
       border-radius:10px; overflow:hidden; }
     #hud3d .gauge i { display:block; height:100%; background:#ffd60a; }
     #hud3d .ft { position:absolute; inset:0; background:rgba(8,14,28,0.72); display:none; }
-    #hud3d .ft .panel { position:absolute; left:340px; top:150px; width:600px; height:480px; background:#101c33;
+    #hud3d .ft .panel { position:absolute; left:170px; top:40px; width:940px; height:712px; background:#101c33;
       border:3px solid #ffd60a; border-radius:20px; text-align:center; color:#fff; }
-    #hud3d .ft .title { margin-top:20px; font-weight:900; font-size:50px; color:#ffd60a; }
-    #hud3d .ft .score { margin-top:12px; font-weight:900; font-size:56px; }
-    #hud3d .ft .stat { margin-top:16px; font-weight:700; font-size:25px; color:#cfe0f5; }
-    #hud3d .ft .winner { margin:18px 60px 0; padding:9px 0; border-radius:10px; font-weight:900; font-size:28px; color:#fff; background:#54677f; }
-    #hud3d .ft .scorers { margin:14px 44px 0; font-weight:700; font-size:16.5px; line-height:1.45; color:#ffe9a8; }
-    #hud3d .ft .possbar { margin:16px auto 0; width:400px; }
-    #hud3d .ft .possbar .lab { font-weight:700; font-size:12px; letter-spacing:2px; color:#9db4d8; margin-bottom:5px; }
-    #hud3d .ft .possbar .track { display:flex; height:17px; border-radius:5px; overflow:hidden; }
-    #hud3d .ft .possbar .ph { background:#e53238; color:#fff; font-weight:900; font-size:12.5px; line-height:17px; text-align:left; padding-left:7px; box-sizing:border-box; }
-    #hud3d .ft .possbar .pa { background:#2b6fe0; color:#fff; font-weight:900; font-size:12.5px; line-height:17px; text-align:right; padding-right:7px; box-sizing:border-box; }
-    #hud3d .ft .cuprun { margin-top:14px; display:none; align-items:center; justify-content:center; gap:12px; }
-    #hud3d .ft .cuprun .bdg { width:76px; height:76px; border-radius:50%; border:3px solid #ffd60a;
+    #hud3d .ft .title { margin-top:12px; font-weight:900; font-size:40px; color:#ffd60a; }
+    #hud3d .ft .score { margin-top:6px; font-weight:900; font-size:50px; }
+    #hud3d .ft .winner { margin:12px auto 0; width:500px; padding:7px 0; border-radius:10px; font-weight:900; font-size:24px; color:#fff; background:#54677f; }
+    #hud3d .ft .scorers { margin:10px 44px 0; font-weight:700; font-size:16px; line-height:1.45; color:#ffe9a8; }
+    #hud3d .ft .xg { margin-top:10px; }
+    #hud3d .ft .xg .xglab { font-weight:700; font-size:11px; letter-spacing:2px; color:#9db4d8; }
+    #hud3d .ft .xg .xgbar { margin-top:6px; display:flex; align-items:center; justify-content:center; gap:12px; }
+    #hud3d .ft .xg .xv { font-weight:900; font-size:17px; width:46px; }
+    #hud3d .ft .xg .xv.xh { text-align:right; }
+    #hud3d .ft .xg .xv.xa { text-align:left; }
+    #hud3d .ft .xg .track { display:flex; width:500px; height:16px; border-radius:5px; overflow:hidden; }
+    #hud3d .ft .xg .track .xh { background:#e53238; }
+    #hud3d .ft .xg .track .xa { background:#2b6fe0; }
+    #hud3d .ft .potm { margin:10px 80px 0; height:78px; display:none; align-items:center; text-align:left;
+      background:rgba(255,214,10,0.12); border:1.5px solid #ffd60a; border-radius:12px; padding:0 24px; box-sizing:border-box; }
+    #hud3d .ft .potm .plab { font-weight:900; font-size:11px; letter-spacing:2px; color:#ffd60a; }
+    #hud3d .ft .potm .pname { font-weight:900; font-size:26px; margin-top:3px; }
+    #hud3d .ft .potm .pcite { font-weight:700; font-size:13px; color:#cfe0f5; margin-top:3px; }
+    #hud3d .ft .potm .prate { margin-left:auto; font-weight:900; font-size:46px; color:#ffd60a; }
+    #hud3d .ft .ratings { margin:12px 28px 0; display:none; gap:32px; text-align:left; }
+    #hud3d .ft .ratings .col { flex:1; }
+    #hud3d .ft .ratings .rhead { font-weight:900; font-size:16px; display:flex; align-items:center; gap:8px; }
+    #hud3d .ft .ratings .rhead i { width:14px; height:14px; display:inline-block; }
+    #hud3d .ft .ratings .rrow { display:flex; align-items:baseline; height:29px; margin-top:0; border-radius:6px; }
+    #hud3d .ft .ratings .rrow.first { margin-top:9px; }
+    #hud3d .ft .ratings .rrow.best { background:rgba(255,214,10,0.10); box-shadow:inset 4px 0 0 #ffd60a; margin-left:-8px; padding-left:8px; }
+    #hud3d .ft .ratings .rr { font-weight:900; font-size:21px; width:46px; }
+    #hud3d .ft .ratings .rn { font-weight:700; font-size:16px; }
+    #hud3d .ft .ratings .rt { font-weight:700; font-size:10px; letter-spacing:1px; color:#7e93b5; margin-left:7px; }
+    #hud3d .ft .ratings .rm { margin-left:auto; font-weight:700; font-size:12.5px; color:#9db4d8; }
+    #hud3d .ft .possbar { margin:12px auto 0; width:400px; }
+    #hud3d .ft .possbar .lab { font-weight:700; font-size:11px; letter-spacing:2px; color:#9db4d8; margin-bottom:5px; }
+    #hud3d .ft .possbar .track { display:flex; height:16px; border-radius:5px; overflow:hidden; }
+    #hud3d .ft .possbar .ph { background:#e53238; color:#fff; font-weight:900; font-size:12px; line-height:16px; text-align:left; padding-left:7px; box-sizing:border-box; }
+    #hud3d .ft .possbar .pa { background:#2b6fe0; color:#fff; font-weight:900; font-size:12px; line-height:16px; text-align:right; padding-right:7px; box-sizing:border-box; }
+    #hud3d .ft .cuprun { margin-top:12px; display:none; align-items:center; justify-content:center; gap:12px; }
+    #hud3d .ft .cuprun .bdg { width:54px; height:54px; border-radius:50%; border:2.5px solid #ffd60a;
       background:rgba(255,214,10,0.16); display:flex; flex-direction:column; align-items:center; justify-content:center; }
-    #hud3d .ft .cuprun .bdg .rl { font-weight:900; font-size:13px; color:#9db4d8; }
-    #hud3d .ft .cuprun .bdg .rs { font-weight:900; font-size:19px; color:#fff; margin-top:2px; }
+    #hud3d .ft .cuprun .bdg .rl { font-weight:900; font-size:10.5px; color:#9db4d8; }
+    #hud3d .ft .cuprun .bdg .rs { font-weight:900; font-size:15px; color:#fff; margin-top:1px; }
     #hud3d .ft .cuprun .bdg.fin { background:#ffd60a; }
     #hud3d .ft .cuprun .bdg.fin .rl { color:#101c33; }
     #hud3d .ft .cuprun .bdg.fin .rs { color:#101c33; }
-    #hud3d .ft .cuprun .arr { font-weight:900; font-size:24px; color:#ffd60a; }
-    #hud3d .ft .panel.withcup { top:100px; height:600px; }
-    #hud3d .ft .panel.withcup .winner { margin-top:14px; }
-    #hud3d .ft .again { position:absolute; left:520px; top:512px; width:240px; height:56px; line-height:56px;
-      background:#e53238; border-radius:12px; font-weight:900; font-size:26px; color:#fff; text-align:center; }
+    #hud3d .ft .cuprun .arr { font-weight:900; font-size:22px; color:#ffd60a; }
+    #hud3d .ft .panel.withcup { top:24px; height:728px; }
+    #hud3d .ft .panel.withcup .rrow { height:27px; }
+    #hud3d .ft .panel.withcup .cuprun .bdg { width:50px; height:50px; }
+    #hud3d .ft .panel.withcup .possbar .lab { display:none; }
+    #hud3d .ft .panel.withcup .possbar { margin-top:6px; }
+    #hud3d .ft .panel.withcup .potm { height:72px; margin-top:8px; }
+    #hud3d .ft .panel.withcup .ratings { margin-top:8px; }
+    #hud3d .ft .panel.withcup .cuprun { margin-top:8px; }
+    #hud3d .ft .panel.withcup .possbar { margin-top:8px; }
+    #hud3d .ft .panel.withcup .xg { margin-top:8px; }
+    #hud3d .ft .again { position:absolute; left:520px; top:680px; width:240px; height:48px; line-height:48px;
+      background:#e53238; border-radius:12px; font-weight:900; font-size:23px; color:#fff; text-align:center; }
   `;
   stage.appendChild(style);
   const hud = document.createElement('div');
@@ -99,11 +133,15 @@ function buildHud(stage) {
     <div class="notice"></div>
     <div class="help">WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player</div>
     <div class="gauge"><div class="lab">POWER</div><div class="track"><i></i></div></div>
-    <div class="ft"><div class="panel"><div class="title">FULL TIME</div><div class="score"></div>
-      <div class="winner"></div><div class="scorers"></div>
+    <div class="ft"><div class="panel"><div class="title">FULL TIME</div>
+      <div class="winner"></div><div class="score"></div>
+      <div class="scorers"></div>
+      <div class="xg"><div class="xglab">EXPECTED GOALS (xG)</div><div class="xgbar"><span class="xv xh"></span><div class="track"><div class="xh"></div><div class="xa"></div></div><span class="xv xa"></span></div></div>
+      <div class="cuprun"><div class="bdg"><span class="rl">QF</span><span class="rs">2-0</span></div><div class="arr">›</div><div class="bdg"><span class="rl">SF</span><span class="rs">3-1</span></div><div class="arr">›</div><div class="bdg fin"><span class="rl">FINAL</span><span class="rs">3-2</span></div></div>
+      <div class="potm"><div class="pleft"><div class="plab">★ PLAYER OF THE MATCH</div><div class="pname"></div><div class="pcite"></div></div><div class="prate"></div></div>
+      <div class="ratings"><div class="col ch"><div class="rhead"></div><div class="rows"></div></div><div class="col ca"><div class="rhead"></div><div class="rows"></div></div></div>
       <div class="possbar"><div class="lab">POSSESSION</div><div class="track"><div class="ph"></div><div class="pa"></div></div></div>
-      <div class="stat shots"></div>
-      <div class="cuprun"><div class="bdg"><span class="rl">QF</span><span class="rs">2-0</span></div><div class="arr">›</div><div class="bdg"><span class="rl">SF</span><span class="rs">3-1</span></div><div class="arr">›</div><div class="bdg fin"><span class="rl">FINAL</span><span class="rs">3-2</span></div></div></div>
+      </div>
       <div class="again">PLAY AGAIN&nbsp; (R)</div></div>`;
   stage.appendChild(hud);
   return {
@@ -121,12 +159,24 @@ function buildHud(stage) {
     ftPanel: hud.querySelector('.ft .panel'),
     ftCup: hud.querySelector('.ft .cuprun'),
     ftScore: hud.querySelector('.ft .score'),
-    ftShots: hud.querySelector('.ft .shots'),
     ftScorers: hud.querySelector('.ft .scorers'),
     ftPossH: hud.querySelector('.ft .possbar .ph'),
     ftPossA: hud.querySelector('.ft .possbar .pa'),
     ftWinner: hud.querySelector('.ft .winner'),
     ftAgain: hud.querySelector('.ft .again'),
+    ftXgH: hud.querySelector('.ft .xg .xv.xh'),
+    ftXgA: hud.querySelector('.ft .xg .xv.xa'),
+    ftXgBarH: hud.querySelector('.ft .xg .track .xh'),
+    ftXgBarA: hud.querySelector('.ft .xg .track .xa'),
+    ftPotm: hud.querySelector('.ft .potm'),
+    ftPotmName: hud.querySelector('.ft .potm .pname'),
+    ftPotmCite: hud.querySelector('.ft .potm .pcite'),
+    ftPotmRate: hud.querySelector('.ft .potm .prate'),
+    ftRatings: hud.querySelector('.ft .ratings'),
+    ftHeadH: hud.querySelector('.ft .ratings .ch .rhead'),
+    ftHeadA: hud.querySelector('.ft .ratings .ca .rhead'),
+    ftRowsH: hud.querySelector('.ft .ratings .ch .rows'),
+    ftRowsA: hud.querySelector('.ft .ratings .ca .rows'),
   };
 }
 
@@ -940,7 +990,6 @@ export function createRenderer3D(canvas) {
       hud.ft.style.display = 'block';
       hud.ftScore.textContent = `${TEAMS.home.name} ${state.scoreHome} — ${state.scoreAway} ${TEAMS.away.name}`;
       const poss = possessionPct(state);
-      hud.ftShots.textContent = `Shots   ${state.stats.shotsHome} — ${state.stats.shotsAway}`;
       // The winner banner wears the winner's colour (a draw keeps
       // the slate), and the scorer list under it is the match's own
       // goal log, formatted by match.js so this panel and the 2D
@@ -954,14 +1003,48 @@ export function createRenderer3D(canvas) {
       hud.ftPossA.style.width = `${100 - poss}%`;
       hud.ftPossH.textContent = `${poss}%`;
       hud.ftPossA.textContent = `${100 - poss}%`;
+      // The computed depth (ratings.js): team xG, the player of the
+      // match and both teams' ratings rows — rebuilt only when the
+      // record behind them changes, which at full time is once.
+      const R = computeRatings(state);
+      const rKey = [state.scoreHome, state.scoreAway,
+        state.stats.passAttHome, state.stats.passOkHome, state.stats.tackHome,
+        R.potm ? R.potm.ratingText : '', R.xgHomeText, R.xgAwayText].join('|');
+      if (rKey !== syncHud._ftKey) {
+        syncHud._ftKey = rKey;
+        const xgTotal = R.xgHome + R.xgAway;
+        const xgShare = xgTotal > 0 ? (R.xgHome / xgTotal) * 100 : 50;
+        hud.ftXgH.textContent = R.xgHomeText;
+        hud.ftXgA.textContent = R.xgAwayText;
+        hud.ftXgBarH.style.width = `${xgShare}%`;
+        hud.ftXgBarA.style.width = `${100 - xgShare}%`;
+        if (R.potm) {
+          hud.ftPotm.style.display = 'flex';
+          hud.ftPotmName.textContent = R.potm.name;
+          hud.ftPotmCite.textContent = R.potm.cite || '';
+          hud.ftPotmRate.textContent = R.potm.ratingText;
+        } else hud.ftPotm.style.display = 'none';
+        hud.ftRatings.style.display = 'flex';
+        const head = (team) =>
+          `<i style="background:${team === 'home' ? '#e53238' : '#2b6fe0'}"></i>${team === 'home' ? 'COMETS' : 'WAVES'}`;
+        const rowHtml = (row, i) =>
+          `<div class="rrow${i === 0 ? ' first' : ''}${row.potm ? ' best' : ''}">` +
+          `<span class="rr" style="color:${ratingColor(row.rating)}">${row.ratingText}</span>` +
+          `<span class="rn"${row.potm ? ' style="color:#ffd60a"' : ''}>${row.name}</span>` +
+          `<span class="rt">${row.engine ? `${row.tag} · ENGINE` : row.tag}</span>` +
+          `<span class="rm">${row.micro}</span></div>`;
+        hud.ftHeadH.innerHTML = head('home');
+        hud.ftHeadA.innerHTML = head('away');
+        hud.ftRowsH.innerHTML = R.home.map(rowHtml).join('');
+        hud.ftRowsA.innerHTML = R.away.map(rowHtml).join('');
+      }
       // The cup run belongs to the staged full-time still: the panel
       // grows upward to fit it, and only for that scene. The Play
-      // Again button rides below the grown panel there — at its usual
-      // 512 it would sit on the badges.
+      // Again button rides below the grown panel there.
       const cup = state.shotMode === '4';
       hud.ftPanel.classList.toggle('withcup', cup);
       hud.ftCup.style.display = cup ? 'flex' : 'none';
-      hud.ftAgain.style.top = cup ? '672px' : '';
+      hud.ftAgain.style.top = cup ? '695px' : '';
     } else hud.ft.style.display = 'none';
   }
 

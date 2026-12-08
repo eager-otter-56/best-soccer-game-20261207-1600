@@ -15,6 +15,7 @@
 import { GOAL_CY, MATCH_SECONDS, PITCH, PLAYER_NAMES } from './config.js';
 import { createPlayers, formationSpot, setControlled } from './players.js';
 import { fileGoalTicker } from './match.js';
+import { pstatOf } from './ratings.js';
 
 // The scenes below were laid out in stage coordinates against the
 // pre-v3.8 pitch (88,72 / 1104x660). SX/SY remap every authored point
@@ -108,6 +109,7 @@ export function applyShot(state, n) {
   state.lastPass = null; state.lastShot = null;
   state.goalScorer = null; state.goalInfo = null;
   state.goalLog = [];
+  state.pstats = {};
   state.ticker = null;
   state.momentum = [];
 
@@ -276,6 +278,38 @@ export function applyShot(state, n) {
       log('home', 7, 52), log('away', 7, 72), log('home', 5, 107),
       log('away', 6, 140), log('home', 7, 172),
     ];
+    // The per-player record the full-time ratings are computed from
+    // (ratings.js): staged in exactly the shape live play files, and
+    // it adds up — each side's attempts, completions, tackles and
+    // shots sum to the team figures staged above; the goals are the
+    // log's own (RYO's second is the 2:52 winner, struck from the
+    // 0.41 xG chance shot 3's ticker quotes; REO assisted it, as
+    // that ticker says); each keeper's faced sheet is the goals'
+    // xG plus the xG of the shots he saved. The ratings themselves
+    // are computed by the same function a live match ends with —
+    // nothing on the panel is a typed-in number.
+    const rec = (team, num, stamina, fields) => {
+      const p = state.players.find((q) => q.team === team && q.num === num);
+      if (!p) return;
+      p.stamina = stamina;
+      Object.assign(pstatOf(state, p), fields);
+    };
+    // home — 41 att / 31 ok / 5 tack / 12 shots / 2.20 team xG
+    rec('home', 1, 88, { passAtt: 4, passOk: 3, saves: 4, xgFaced: 1.08 });
+    rec('home', 2, 72, { passAtt: 5, passOk: 4, tackles: 2 });
+    rec('home', 3, 77, { passAtt: 5, passOk: 4, tackles: 1 });
+    rec('home', 4, 74, { passAtt: 4, passOk: 3, tackles: 1 });
+    rec('home', 5, 66, { passAtt: 9, passOk: 7, tackles: 1, shots: 5, xg: 0.86, goals: 1, goalsXg: 0.34, assists: 1, keyPasses: 1 });
+    rec('home', 6, 71, { passAtt: 8, passOk: 6, shots: 2, xg: 0.22, assists: 1, keyPasses: 2 });
+    rec('home', 7, 58, { passAtt: 6, passOk: 4, shots: 5, xg: 1.12, goals: 2, goalsXg: 0.69, keyPasses: 1 });
+    // away — 38 att / 27 ok / 7 tack / 9 shots / 1.29 team xG
+    rec('away', 1, 90, { passAtt: 5, passOk: 4, saves: 5, xgFaced: 1.84 });
+    rec('away', 2, 79, { passAtt: 5, passOk: 3, tackles: 2 });
+    rec('away', 3, 75, { passAtt: 5, passOk: 3, tackles: 2 });
+    rec('away', 4, 76, { passAtt: 4, passOk: 3, tackles: 1 });
+    rec('away', 5, 27, { passAtt: 8, passOk: 6, tackles: 1, shots: 2, xg: 0.16, assists: 1, keyPasses: 2 });
+    rec('away', 6, 69, { passAtt: 6, passOk: 4, tackles: 1, shots: 3, xg: 0.48, goals: 1, goalsXg: 0.26, keyPasses: 1 });
+    rec('away', 7, 63, { passAtt: 5, passOk: 4, shots: 4, xg: 0.65, goals: 1, goalsXg: 0.31, assists: 1, keyPasses: 1 });
     seedMomentum(state, 5, 56, 1, 0.45);
     poseKickoff(state, 0.5, null);
   }

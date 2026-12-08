@@ -15,8 +15,14 @@ and put it past a keeper who actually dives.
   key men — waits for a click or Enter before kick-off.
 - A real match clock: 3:00 down to FULL TIME, with an end screen that
   straps the winner in his own colour over the score, lists every
-  scorer in order, draws possession as a two-colour bar beside the
-  shot count, and offers a Play Again button when it ends.
+  scorer in order, draws possession as a two-colour bar, and offers a
+  Play Again button when it ends. The end screen also rates every
+  player from the match's own per-player record — goals weighted by
+  the quality of the chance, assists, key passes, passing against a
+  par, tackles, a keeper's saves priced by the xG they prevented —
+  names a player of the match with the evidence under his name, and
+  totals each side's xG on a two-colour bar. No figure is typed in:
+  the same function rates a live match and the staged still.
 - Televised like it matters: a TV-style score bug and LIVE pill, a match
   momentum strip plotted from the real possession flow, a lower-third
   ticker for kick-offs, goals and big saves, a live position radar, a
