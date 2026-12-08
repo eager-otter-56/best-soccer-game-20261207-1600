@@ -36,6 +36,27 @@ and put it past a keeper who actually dives.
   your sprint and dims your shirt, tackles, keeper dives and punts, throw-ins
   and kick-offs, and a crowd that jumps when the ball crosses the line.
 
+## One design language, everywhere
+
+Every screen speaks the same visual language, defined once in
+`game/src/theme.js`: white panels with hairline borders, deep-navy
+type, one red accent, and hand-drawn club crests for both sides (a
+shooting star for the Comets, a wave for the Waves) that recur on the
+score bug, the title card, the pause menu and the full-time panel.
+The title card is laid out like a televised match centre — a fixture
+bar up top, a formation diagram of your side on a miniature pitch
+(shirt markers with numbers and names, switching between the 3-2-1
+and the 4-3-3 with the mode), and big menu tiles on the right.
+Press **Esc** or **P** mid-match and the game freezes behind a pause
+menu in the same layout: your formation on the left, tiles to resume,
+restart, switch renderer or quit to the title on the right. The goal
+celebration got its theatre too — confetti that actually falls and
+tumbles, a bounce that travels through the scoring end's crowd like
+a wave, and a scorer's banner that springs in while the lower-third
+ticker slides up under it. The score bug itself is the rectangular
+broadcast kind: clock block, red block, score block, blue block,
+crests at both ends.
+
 ## Two games: POCKET 7v7 and REAL 11
 
 The title card offers two matches. **POCKET** is the cup above:
