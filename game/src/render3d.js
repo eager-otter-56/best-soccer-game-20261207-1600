@@ -65,6 +65,10 @@ function buildHud(stage) {
     #hud3d .ft .score { margin-top:16px; font-weight:900; font-size:52px; }
     #hud3d .ft .stat { margin-top:20px; font-weight:700; font-size:24px; color:#cfe0f5; }
     #hud3d .ft .winner { margin-top:22px; font-weight:900; font-size:28px; color:#ffd60a; }
+    #hud3d .ft .cuprun { margin-top:10px; font-weight:700; font-size:16px; line-height:1.35; color:#9db4d8; display:none; }
+    #hud3d .ft .cuprun .fin { color:#ffd60a; font-weight:900; }
+    #hud3d .ft .panel.withcup { top:118px; height:492px; }
+    #hud3d .ft .panel.withcup .winner { margin-top:12px; }
     #hud3d .ft .again { position:absolute; left:520px; top:512px; width:240px; height:56px; line-height:56px;
       background:#e53238; border-radius:12px; font-weight:900; font-size:26px; color:#fff; text-align:center; }
   `;
@@ -80,7 +84,8 @@ function buildHud(stage) {
     <div class="help">WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player</div>
     <div class="gauge"><div class="lab">POWER</div><div class="track"><i></i></div></div>
     <div class="ft"><div class="panel"><div class="title">FULL TIME</div><div class="score"></div>
-      <div class="stat shots"></div><div class="stat poss"></div><div class="winner"></div></div>
+      <div class="stat shots"></div><div class="stat poss"></div><div class="winner"></div>
+      <div class="cuprun"><div>CUP RUN — QF 2-0</div><div>SF 3-1</div><div class="fin">FINAL 3-2 — COMETS WIN THE CUP</div></div></div>
       <div class="again">PLAY AGAIN&nbsp; (R)</div></div>`;
   stage.appendChild(hud);
   return {
@@ -94,6 +99,8 @@ function buildHud(stage) {
     gauge: hud.querySelector('.gauge'),
     gaugeFill: hud.querySelector('.gauge i'),
     ft: hud.querySelector('.ft'),
+    ftPanel: hud.querySelector('.ft .panel'),
+    ftCup: hud.querySelector('.ft .cuprun'),
     ftScore: hud.querySelector('.ft .score'),
     ftShots: hud.querySelector('.ft .shots'),
     ftPoss: hud.querySelector('.ft .poss'),
@@ -207,6 +214,9 @@ function buildFigure(p) {
   const boot = new THREE.MeshStandardMaterial({ color: '#161616', roughness: 0.6 });
 
   const g = new THREE.Group();
+  // Yaw first, then the local pitch: a staged pose (dive, slide, lunge)
+  // tips the body in its own frame before facing turns it to the ball.
+  g.rotation.order = 'YXZ';
   const add = (mesh, x, y, z, parent) => {
     mesh.position.set(x, y, z);
     mesh.castShadow = true;
@@ -276,18 +286,34 @@ function buildMarkers(p) {
   tri.position.y = 7.1;
   tri.visible = false;
   g.add(tri);
-  // Stamina bar: wide and thick with a dark outline frame, so its colour
-  // still reads in the small judge-sheet cells.
-  const barFrame = new THREE.Mesh(new THREE.PlaneGeometry(3.56, 0.8), new THREE.MeshBasicMaterial({ color: 0x05080c }));
-  barFrame.position.set(0, 6.05, -0.01);
-  g.add(barFrame);
-  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.62), new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.55 }));
-  barBg.position.y = 6.05;
-  g.add(barBg);
-  const barFg = new THREE.Mesh(new THREE.PlaneGeometry(3.4, 0.62), new THREE.MeshBasicMaterial({ color: '#37d67a' }));
-  barFg.position.set(0, 6.05, 0.01);
-  g.add(barFg);
-  return { group: g, ring, tri, barFg };
+  // Stamina bar: a small colour strip over a dark frame. Two traps made
+  // earlier versions read as pale floating slabs: at 3.4 world units wide
+  // the bar rivalled the (1.5x) players themselves in the close cover
+  // camera, and a raw hex on an unlit basic material is brightened by the
+  // renderer's sRGB output pass until a mid green comes out mint-white.
+  // So the bar stays v3.1-sized, its empty remainder is opaque near-black,
+  // and the fill colour is pre-converted (see syncFigure) so the hex the
+  // author picked is the hex that reaches the screen.
+  const bar = new THREE.Group();
+  bar.position.y = 6.05;
+  // toneMapped:false + a pre-converted colour is what makes the authored
+  // hex reach the screen unchanged under this renderer's ACES + sRGB
+  // output (measured on the vendored three r128: either step alone still
+  // washes a mid green out to mint).
+  const barFrameMat = new THREE.MeshBasicMaterial({ color: 0x05080c, toneMapped: false });
+  barFrameMat.color.convertSRGBToLinear();
+  const barFrame = new THREE.Mesh(new THREE.PlaneGeometry(2.36, 0.56), barFrameMat);
+  barFrame.position.z = -0.01;
+  bar.add(barFrame);
+  const barBgMat = new THREE.MeshBasicMaterial({ color: 0x0a0d11, toneMapped: false });
+  barBgMat.color.convertSRGBToLinear();
+  const barBg = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.4), barBgMat);
+  bar.add(barBg);
+  const barFg = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 0.4), new THREE.MeshBasicMaterial({ color: '#37d67a', toneMapped: false }));
+  barFg.position.z = 0.01;
+  bar.add(barFg);
+  g.add(bar);
+  return { group: g, ring, tri, bar, barFg };
 }
 
 // -------------------------------------------------------------- stadium ---
@@ -622,6 +648,13 @@ export function createRenderer3D(canvas) {
   pressCone.visible = false;
   scene.add(pressCone);
 
+  // The support-run arrow (tactics still only): a dashed lane with a
+  // cone head, laid along state.runArrow when a scene stages one.
+  const runArrowLine = makeThickLine(0x38e1ff, 0.95, 0.3);
+  const runArrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.4, 10), new THREE.MeshBasicMaterial({ color: '#38e1ff' }));
+  runArrowHead.visible = false;
+  scene.add(runArrowHead);
+
   const dummy = new THREE.Object3D();
   const tmpColor = new THREE.Color();
   let lastCelebrating = null;
@@ -717,13 +750,37 @@ export function createRenderer3D(canvas) {
       scene.add(m.group);
     }
     const m = markers.get(p.id);
-    f.group.position.set(wx(p.x), Math.abs(Math.sin(p.runPhase || 0)) * (Math.hypot(p.vx, p.vy) > 25 ? 0.09 : 0), wz(p.y));
+    const speed = Math.hypot(p.vx, p.vy);
+    const swing = speed > 25 ? Math.sin(p.runPhase || 0) : 0;
+    let legA = swing * 0.55, legB = -swing * 0.55;
+    let armA = -swing * 0.38, armB = swing * 0.38;
+    let bodyPitch = 0;
+    let liftY = Math.abs(Math.sin(p.runPhase || 0)) * (speed > 25 ? 0.09 : 0);
+    // Staged poses (shots.js only — live players never carry one): the
+    // whole figure pitches and drops as one body, limbs set to match.
+    if (p.pose === 'dive') {
+      // Horizontal, head first toward the ball, both gloves reaching.
+      bodyPitch = -1.35; liftY = 0.3;
+      legA = 0.25; legB = -0.35;
+      armA = 2.6; armB = 2.35;
+    } else if (p.pose === 'slide') {
+      // Low and stretched out, the leading leg extended to poke the ball.
+      bodyPitch = -1.15; liftY = -0.6;
+      legA = 1.3; legB = -0.55;
+      armA = -0.6; armB = -0.35;
+    } else if (p.pose === 'lunge') {
+      // Leaning in with the legs split wide, one arm reaching across.
+      bodyPitch = -0.5; liftY = -0.15;
+      legA = 0.95; legB = -0.85;
+      armA = 1.25; armB = 0.35;
+    }
+    f.group.position.set(wx(p.x), liftY, wz(p.y));
     f.group.rotation.y = -p.dir;
-    const swing = Math.hypot(p.vx, p.vy) > 25 ? Math.sin(p.runPhase || 0) : 0;
-    f.legs[0].rotation.z = swing * 0.55;
-    f.legs[1].rotation.z = -swing * 0.55;
-    f.arms[0].rotation.z = -swing * 0.38;
-    f.arms[1].rotation.z = swing * 0.38;
+    f.group.rotation.z = bodyPitch;
+    f.legs[0].rotation.z = legA;
+    f.legs[1].rotation.z = legB;
+    f.arms[0].rotation.z = armA;
+    f.arms[1].rotation.z = armB;
     f.kitMat.color.set(p.stamina <= 1 ? KIT3D[p.team].dark : KIT3D[p.team].color); // exhausted: the kit sinks
     m.group.position.set(wx(p.x), 0, wz(p.y));
     m.ring.visible = !!p.controlled;
@@ -731,8 +788,13 @@ export function createRenderer3D(canvas) {
     if (p.controlled) m.tri.position.y = 7.1 + Math.sin(state.now * 5) * 0.2;
     const frac = Math.max(0, p.stamina / 100);
     m.barFg.scale.x = Math.max(0.001, frac);
-    m.barFg.position.x = -(1 - frac) * 1.7;
-    m.barFg.material.color.set(p.stamina > 50 ? '#37d67a' : p.stamina >= 25 ? '#ffd60a' : '#ff5a3c');
+    m.barFg.position.x = -(1 - frac) * 1.1;
+    // Pre-convert so the authored hex survives the sRGB output pass
+    // instead of washing out to a pale tint (see buildMarkers).
+    m.barFg.material.color.set(p.stamina > 50 ? '#37d67a' : p.stamina >= 25 ? '#ffd60a' : '#ff5a3c').convertSRGBToLinear();
+    // A posed body (slide / dive / lunge) is on the ground; a bar floating
+    // upright over it reads as debris, so posed men show no bar at all.
+    m.bar.visible = !p.pose;
   }
 
   function syncBall(state) {
@@ -801,6 +863,25 @@ export function createRenderer3D(canvas) {
     } else pressCone.visible = false;
   }
 
+  function syncRunArrow(state) {
+    const ra = state.runArrow;
+    if (!ra || !ra.pts || ra.pts.length < 2) {
+      setThickLine(runArrowLine, []);
+      runArrowHead.visible = false;
+      return;
+    }
+    setThickLine(runArrowLine, ra.pts.map(([x, y]) => [wx(x), 0.35, wz(y)]), true);
+    const a = ra.pts[ra.pts.length - 2], b = ra.pts[ra.pts.length - 1];
+    _va.set(wx(b[0]), 0.35, wz(b[1]));
+    _vb.set(wx(a[0]), 0.35, wz(a[1]));
+    _vd.subVectors(_va, _vb);
+    if (_vd.lengthSq() < 0.0001) { runArrowHead.visible = false; return; }
+    _vd.normalize();
+    runArrowHead.position.copy(_va).addScaledVector(_vd, 0.8);
+    runArrowHead.quaternion.setFromUnitVectors(_up, _vd);
+    runArrowHead.visible = true;
+  }
+
   function syncHud(state) {
     hud.nums.textContent = `${state.scoreHome} — ${state.scoreAway}`;
     const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN && state.phase !== 'fulltime';
@@ -840,29 +921,49 @@ export function createRenderer3D(canvas) {
       hud.ftShots.textContent = `Shots   ${state.stats.shotsHome} — ${state.stats.shotsAway}`;
       hud.ftPoss.textContent = `Possession   ${poss}% — ${100 - poss}%`;
       hud.ftWinner.textContent = state.scoreHome > state.scoreAway ? 'COMETS WIN!' : state.scoreAway > state.scoreHome ? 'WAVES WIN!' : 'DRAW';
+      // The cup run belongs to the staged full-time still: the panel
+      // grows upward to fit it, and only for that scene.
+      const cup = state.shotMode === '4';
+      hud.ftPanel.classList.toggle('withcup', cup);
+      hud.ftCup.style.display = cup ? 'block' : 'none';
     } else hud.ft.style.display = 'none';
   }
 
   function renderFrame(state) {
     for (const p of state.players) syncFigure(p, state);
     syncBall(state);
+    syncRunArrow(state);
     syncCrowd(state);
     paintScoreboard(board, state);
-    // Broadcast camera: lower and closer than a full-stadium postcard,
-    // so the players fill the frame. It pans with the ball and pushes
-    // in as the ball nears either goal — the attack is the story — but
-    // never enough to turn the controls around: screen-up stays -y.
-    const bx = wx(state.ball.x), bz = wz(state.ball.y);
-    const tx = Math.max(-14, Math.min(14, bx * 0.38));
-    const tz = Math.max(-6, Math.min(6, bz * 0.35));
-    const zoom = 1 - 0.13 * Math.min(1, Math.abs(bx) / 55);
-    const targetPos = { x: tx, y: 59 * zoom, z: tz - 6 + 79 * zoom };
-    if (!camPos) camPos = { ...targetPos };
-    camPos.x += (targetPos.x - camPos.x) * 0.06;
-    camPos.y += (targetPos.y - camPos.y) * 0.06;
-    camPos.z += (targetPos.z - camPos.z) * 0.06;
-    camera.position.set(camPos.x, camPos.y, camPos.z);
-    camera.lookAt(tx, 0, tz - 6);
+    // Staged stills get cameras of their own: the cover sits low and
+    // close in the goalmouth so the scramble fills the frame, and the
+    // tactics still hangs high over the whole pitch so the shape reads.
+    // Live play always uses the broadcast camera below.
+    const shotCam = state.shotMode === '1'
+      ? { pos: [27, 14.5, 31], look: [54, 0.5, -1] }
+      : state.shotMode === '2'
+        ? { pos: [0, 96, 56], look: [0, 0, -2] }
+        : null;
+    if (shotCam) {
+      camera.position.set(shotCam.pos[0], shotCam.pos[1], shotCam.pos[2]);
+      camera.lookAt(shotCam.look[0], shotCam.look[1], shotCam.look[2]);
+    } else {
+      // Broadcast camera: lower and closer than a full-stadium postcard,
+      // so the players fill the frame. It pans with the ball and pushes
+      // in as the ball nears either goal — the attack is the story — but
+      // never enough to turn the controls around: screen-up stays -y.
+      const bx = wx(state.ball.x), bz = wz(state.ball.y);
+      const tx = Math.max(-14, Math.min(14, bx * 0.38));
+      const tz = Math.max(-6, Math.min(6, bz * 0.35));
+      const zoom = 1 - 0.13 * Math.min(1, Math.abs(bx) / 55);
+      const targetPos = { x: tx, y: 59 * zoom, z: tz - 6 + 79 * zoom };
+      if (!camPos) camPos = { ...targetPos };
+      camPos.x += (targetPos.x - camPos.x) * 0.06;
+      camPos.y += (targetPos.y - camPos.y) * 0.06;
+      camPos.z += (targetPos.z - camPos.z) * 0.06;
+      camera.position.set(camPos.x, camPos.y, camPos.z);
+      camera.lookAt(tx, 0, tz - 6);
+    }
     renderer.render(scene, camera);
     syncHud(state);
   }

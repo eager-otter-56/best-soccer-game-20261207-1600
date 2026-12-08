@@ -4,6 +4,16 @@
 // Two renderers draw the same state: the 3D night stadium (render3d.js,
 // the default) and the original 2D canvas view (render.js). ?renderer=2d
 // picks the 2D view; if WebGL is unavailable the game falls back to it.
+//
+// MECHANICS (each lives in the file named): charged shots — hold Space
+// to fill the power gauge, release to shoot (ball.js); stamina —
+// sprinting drains it and an empty tank slows a man down (players.js);
+// counter-press and support runs — tactics.js phases the team, sends
+// the nearest man to press and runners into the space behind the
+// defence; GK distribution — a keeper who takes the ball plays it to
+// his most open teammate after a short hold (ai.js). The physics never
+// knows which renderer is watching: the 2D fallback mirrors the same
+// state the 3D view draws.
 import { VIEW_H, VIEW_W } from './config.js';
 import { Input } from './input.js';
 import { AudioFX } from './audio.js';
