@@ -8,7 +8,10 @@
   html, body { margin: 0; padding: 0; background: #0a1220; height: 100%; overflow: hidden; }
   body { display: flex; align-items: center; justify-content: center; }
   #stage { position: relative; width: 1280px; height: 800px; flex: none; }
-  canvas { width: 1280px; height: 800px; display: block; background: #12351a; }
+  /* Scoped to the game canvas alone: a bare `canvas` rule also sized the
+     radar and momentum-strip canvases to the full stage, and each overlay
+     had to fight it with inline styles of its own. */
+  #game { width: 1280px; height: 800px; display: block; background: #12351a; }
 </style>
 </head>
 <body>

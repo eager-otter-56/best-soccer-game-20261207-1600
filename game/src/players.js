@@ -20,6 +20,7 @@ export function createPlayers() {
         id: `${teamKey}${i}`, team: teamKey, role: spot.role, num: spot.num,
         x: spot.x, y: spot.y, vx: 0, vy: 0,
         dir: teamKey === 'home' ? 0 : Math.PI, // facing the opponent goal
+        pose: null, poseT: 0, // a tackle's slide/lunge or a keeper's dive, lived briefly
         runPhase: 0, // leg-swing cycle, advanced by the ground he covers
         speed: spot.speed, stamina: STAMINA_MAX,
         stagger: 0, tackleReady: 0, controlled: false,
@@ -70,6 +71,10 @@ export function movePlayerToward(p, tx, ty, dt, sprint) {
 
 export function updatePlayerTimers(p, dt) {
   if (p.stagger > 0) p.stagger -= dt;
+  if (p.poseT > 0) {
+    p.poseT -= dt;
+    if (p.poseT <= 0) { p.pose = null; p.poseT = 0; }
+  }
 }
 
 // The controlled player: the nearest home outfield player to the ball.

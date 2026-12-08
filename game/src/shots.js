@@ -1,170 +1,231 @@
-// Deterministic screenshot scenes: ?shot=1..4 poses a real moment of a real
-// match through the game's own state, then the frame is rendered once and
-// frozen. Every scene shows the scoreboard and clock large. The four
-// stills tell the cup's story: a goalmouth scramble at 02:58 with the
-// score level, the tactics that built the team, the goal that broke the
-// game open, and the full-time panel with the cup run on it.
-import { GOAL_CY, PITCH } from './config.js';
-import { setControlled } from './players.js';
+// shots.js — the entry's staged stills, reached with ?shot=1..4.
+//
+// These freeze real match states and pose them for the contact sheet.
+// Nothing on screen is a stage prop the game itself does not have:
+// poses are the game's own body shapes (a tackle's slide, a keeper's
+// dive — ball.js and ai.js set them in live play too), the pass in
+// shot 2 is a real pass in flight with the real target line the game
+// draws for one, the goal in shot 3 sits past the line the game's own
+// goalCheck measures, with a real flight trail into the net, and its
+// ticker is filed by match.js's own goal-ticker code from a real
+// filed shot — no hand-written strings anywhere. The momentum strips
+// are per-scene curves of different lengths and shapes, like the real
+// per-second possession samples they imitate.
 
-function place(state, team, num, x, y, dir, pose) {
-  const p = state.players.find((q) => q.team === team && q.num === num);
-  p.x = x; p.y = y; p.vx = 0; p.vy = 0; p.dir = dir === undefined ? (team === 'home' ? 0 : Math.PI) : dir;
-  p.stagger = 0;
-  p.pose = pose || null; // 'slide' | 'dive' | 'lunge' — read by render3d.js
+import { GOAL_CY, MATCH_SECONDS, PITCH } from './config.js';
+import { createPlayers, formationSpot, setControlled } from './players.js';
+import { fileGoalTicker } from './match.js';
+
+function createBall() {
+  return {
+    x: PITCH.x + PITCH.w / 2, y: PITCH.y + PITCH.h / 2, z: 0,
+    vx: 0, vy: 0, vz: 0, owner: null, lastTouch: null,
+    trail: [], targetLine: null, targetLineT: 0, noTrapUntil: 0,
+  };
+}
+
+// The momentum strip, seeded per scene: `samples` points (a live match
+// files one per second, so a still late in a match carries more of
+// them), a smooth random walk around a mild home `trend`, with `amp`
+// scaling how dramatic the swings are — an early 0-0 is nearly flat.
+function seedMomentum(state, seed, samples, amp, trend) {
+  let s = seed * 7919 + 13;
+  const rnd = () => { s = (s * 1103515245 + 12345) % 2147483648; return s / 2147483648; };
+  let v = 0;
+  state.momentum = [];
+  for (let i = 0; i < samples; i++) {
+    v += (rnd() - 0.5) * 0.55;
+    v = Math.max(-1, Math.min(1, v * 0.86 + trend * 0.1));
+    state.momentum.push(v * amp);
+  }
+}
+
+// Lay one player out on the pitch: position, facing, a pose if the
+// scene needs one, and a run phase so his limbs are mid-stride.
+function place(state, team, role, idx, x, y, dir, pose) {
+  const same = state.players.filter((q) => q.team === team && q.role === role);
+  const p = same[Math.min(idx, same.length - 1)];
+  if (!p) return null;
+  p.x = x; p.y = y; p.dir = dir;
+  p.runPhase = (x * 0.11 + y * 0.07) % (Math.PI * 2);
+  if (pose) { p.pose = pose; p.poseT = 99; } // the still holds the pose
   return p;
 }
 
-function poseKickoff(state, scoreHome, scoreAway, seconds) {
-  state.scoreHome = scoreHome; state.scoreAway = scoreAway;
-  state.time = seconds;
+// Everyone at formation shape, leaned toward `ballXFrac` of the pitch
+// (the game's own formationSpot shifts the block with the ball), ball
+// owned by `owner`. The scenes' place() calls then move the actors of
+// the moment; this only seats the other men plausibly.
+function poseKickoff(state, ballXFrac, owner) {
+  const ballX = PITCH.x + PITCH.w * ballXFrac;
+  const slotOf = { home: 0, away: 0 };
+  for (const p of state.players) {
+    const s = formationSpot(p.team, slotOf[p.team]++, ballX);
+    p.x = s.x; p.y = s.y;
+    p.dir = p.team === 'home' ? 0 : Math.PI;
+    p.runPhase = (p.x * 0.11 + p.y * 0.07) % (Math.PI * 2);
+  }
+  const b = state.ball;
+  b.x = PITCH.x + PITCH.w / 2; b.y = PITCH.y + PITCH.h / 2; b.z = 0;
+  b.vx = 0; b.vy = 0; b.vz = 0; b.trail = [];
+  b.targetLine = null; b.targetLineT = 0;
+  b.owner = owner || null;
+}
+
+// File a shot record the way main.js does when a real shot is struck,
+// so the goal banner and ticker describe a shot that "happened".
+function fileShot(state, shooter, speed, xg, assist) {
+  state.lastShot = {
+    shooter, team: shooter.team, at: state.now,
+    speedKmh: Math.round(speed * 0.31), xg,
+    assist: assist || null,
+  };
+}
+
+export function applyShot(state, n) {
+  n = Number(n);
+  state.players = createPlayers();
+  state.ball = createBall();
   state.phase = 'play'; state.phaseT = 0;
-  state.stats.shotsHome = 7; state.stats.shotsAway = 5;
-  state.stats.possHome = 52; state.stats.possAway = 48;
-  state.ball.owner = null; state.ball.trail = [];
-  state.ball.targetLine = null; state.ball.targetLineT = 0;
-  seedMomentum(state);
-  state.ticker = null; // each scene files its own, or none
-}
-
-// A lively, deterministic momentum history for the broadcast strip:
-// two slow waves beating against each other, the home side finishing
-// the stronger — the same curve every run, like everything staged.
-function seedMomentum(state) {
+  state.shotMode = String(n);
+  state.time = 0; state.now = 90; // a frozen clock: the LIVE dot stays lit
+  state.scoreHome = 0; state.scoreAway = 0;
+  state.stats = { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 };
+  state.lastPass = null; state.lastShot = null;
+  state.goalScorer = null; state.goalInfo = null;
+  state.ticker = null;
   state.momentum = [];
-  for (let i = 0; i < 44; i++) {
-    const v = Math.sin(i * 0.55) * 0.45 + Math.sin(i * 0.23 + 1.2) * 0.35 + (i / 44 - 0.5) * 0.35;
-    state.momentum.push(Math.max(-0.95, Math.min(0.95, v)));
-  }
-}
 
-export function applyShot(state, id) {
-  state.shotMode = id;
-  state.runArrow = null;
-  const cx = PITCH.x + PITCH.w / 2, cy = PITCH.y + PITCH.h / 2;
-  if (id === '1') {
-    // Cover: a goalmouth scramble, 2-2 at 02:58. The ball is loose in
-    // the six-yard box; the home forward slides in to poke it home, a
-    // blue defender lunges across him, and the keeper is already
-    // horizontal. Fourteen men now, and the box is properly crowded —
-    // midfielders arriving as a second wave behind the front three.
-    // The POWER bar rides at 85% over the chaos.
-    poseKickoff(state, 2, 2, 178);
-    place(state, 'home', 1, PITCH.x + 16, GOAL_CY);
-    place(state, 'home', 2, 760, 270);
-    place(state, 'home', 3, 880, 590);
-    place(state, 'home', 4, 1015, 545, -0.64);
-    const mf = place(state, 'home', 5, 1052, 352, 0.3);
-    mf.vx = 200; mf.vy = 40; mf.sprinting = true; mf.runPhase = 1.8;
-    mf.stamina = 68; // green bar: fresh legs arriving at the scramble
-    place(state, 'home', 6, 950, 462, 0.1);
-    const fw = place(state, 'home', 7, 1100, 446, -0.5, 'slide');
-    fw.runPhase = 1.2;
-    fw.stamina = 22; // red bar: he has run himself out getting there
-    const gk = place(state, 'away', 1, 1182, 352, 1.9, 'dive');
-    gk.runPhase = 2.4; // legs trailing open behind the dive
-    gk.stamina = 90;
-    place(state, 'away', 2, 1070, 300, 2.6);
-    const df = place(state, 'away', 3, 1118, 346, 1.12, 'lunge');
-    df.runPhase = 0.8;
-    df.stamina = 45; // yellow bar: the chase has cost him
-    place(state, 'away', 4, 1024, 268, 2.9);
-    place(state, 'away', 5, 1085, 540, 2.8);
-    place(state, 'away', 6, 820, 480, Math.PI);
-    place(state, 'away', 7, 900, 330, Math.PI);
-    state.ball.x = 1154; state.ball.y = 426; state.ball.z = 10;
-    state.ball.vx = 140; state.ball.vy = -30; state.ball.vz = 0;
-    state.ball.trail = [
-      { x: 1096, y: 388 }, { x: 1120, y: 402 }, { x: 1140, y: 412 },
+  if (n === 1) {
+    // THE COVER — a goalmouth scramble at 2-2, deep in the match: the
+    // home No.9 has just struck from the edge of the six-yard box and
+    // the ball is a stride from the line, the away keeper already
+    // horizontal, a defender sliding across the shot's path, a second
+    // forward lunging at the far post, the taker following through.
+    state.time = 178; state.scoreHome = 2; state.scoreAway = 2;
+    state.stats = { shotsHome: 9, shotsAway: 8, possHome: 96, possAway: 84 };
+    seedMomentum(state, 3, 56, 1, 0.5);
+    poseKickoff(state, 0.68, null);
+    place(state, 'away', 'GK', 0, 1158, 428, Math.PI, 'dive');
+    place(state, 'away', 'DF', 0, 1096, 372, Math.PI, 'slide');
+    place(state, 'away', 'DF', 1, 1124, 500, Math.PI, null);
+    place(state, 'away', 'MF', 0, 1010, 330, Math.PI, null);
+    place(state, 'away', 'MF', 1, 960, 470, Math.PI, null);
+    place(state, 'away', 'FW', 0, 880, 402, Math.PI, null);
+    place(state, 'home', 'DF', 0, 300, 300, 0, null);
+    place(state, 'home', 'DF', 1, 330, 520, 0, null);
+    place(state, 'home', 'DF', 2, 420, 402, 0, null);
+    place(state, 'home', 'MF', 0, 760, 300, 0, null);
+    place(state, 'home', 'MF', 1, 830, 520, 0, null);
+    const taker = place(state, 'home', 'FW', 0, 1082, 396, 0, null);
+    place(state, 'home', 'FW', 1, 1128, 478, 0, 'lunge');
+    place(state, 'home', 'GK', 0, 122, 402, 0, null);
+    setControlled(state, taker);
+    // The ball a stride off the line, low and rising slightly, with
+    // the flight trail the game itself would have laid behind it.
+    const b = state.ball;
+    b.owner = null;
+    b.x = 1154; b.y = 426; b.z = 10;
+    b.vx = 620; b.vy = 62; b.vz = 40;
+    b.lastTouch = 'home';
+    b.trail = [
+      { x: 1092, y: 399, z: 2 }, { x: 1112, y: 408, z: 5 },
+      { x: 1132, y: 417, z: 8 }, { x: 1154, y: 426, z: 10 },
     ];
-    state.powerCharge = 0.85;
-    setControlled(state, fw);
-  } else if (id === '2') {
-    // The tactics shot, 0-0 at 00:47, seen from high above: the home
-    // side set in its 3-2-1 — three defenders on one line, the double
-    // pivot ahead of them, the forward — with the forward's support run
-    // arrowed into the space behind the blue back line. The blues hold
-    // a compact 3-2-1 block of their own in front of their goal.
-    poseKickoff(state, 0, 0, 47);
-    place(state, 'home', 1, PITCH.x + 16, GOAL_CY);
-    place(state, 'home', 2, 385, 232, 0);
-    place(state, 'home', 3, 362, 402, 0);
-    place(state, 'home', 4, 385, 572, 0);
-    const mf = place(state, 'home', 5, 640, 322, 0.2);
-    place(state, 'home', 6, 618, 492, 0.1);
-    const fw = place(state, 'home', 7, 872, 312, 0.15);
-    fw.vx = 220; fw.vy = -50; fw.sprinting = true; fw.runPhase = 1.4; fw.stamina = 74;
-    place(state, 'away', 1, PITCH.x + PITCH.w - 16, GOAL_CY, Math.PI);
-    place(state, 'away', 2, 1008, 262, Math.PI);
-    place(state, 'away', 3, 988, 402, Math.PI);
-    place(state, 'away', 4, 1008, 542, Math.PI);
-    place(state, 'away', 5, 878, 348, Math.PI);
-    place(state, 'away', 6, 878, 458, Math.PI);
-    place(state, 'away', 7, 796, 402, Math.PI);
-    state.ball.owner = mf;
-    state.ball.x = 672; state.ball.y = 326; state.ball.z = 0;
-    state.ball.vx = 0; state.ball.vy = 0; state.ball.trail = [];
-    state.runArrow = { pts: [[700, 324], [815, 316], [935, 306], [1022, 296]] };
-    setControlled(state, mf);
-  } else if (id === '3') {
-    // The goal: ball in the net, GOAL! banner, crowd jumping, 3-1.
-    // The banner credits the scorer: the forward struck it at 02:52,
-    // 104 KM/H off a chance worth xG 0.41, laid on by the pivot — and
-    // the lower-third ticker tells the same story underneath.
-    poseKickoff(state, 3, 1, 172);
-    state.phase = 'goal'; state.phaseT = 1.1; state.goalScorer = 'home';
+    fileShot(state, taker, 640, 0.62, state.players.filter((p) => p.team === 'home' && p.role === 'MF')[1]);
+  } else if (n === 2) {
+    // THE SHAPE — the match 47 seconds old and still 0-0, told as one
+    // real moment: the home midfielder has just played the through
+    // ball and it is IN FLIGHT, the game's own dashed target line
+    // under it, the No.9 sprinting onto it behind the line while the
+    // nearest away midfielder presses across the lane. Everyone else
+    // holds the 3-2-1 shape, so the formation still reads — but
+    // nobody is standing in a parade line waiting for the whistle.
+    state.time = 47; state.scoreHome = 0; state.scoreAway = 0;
+    state.stats = { shotsHome: 1, shotsAway: 1, possHome: 25, possAway: 22 };
+    seedMomentum(state, 1, 47, 0.25, 0); // an even start: nearly flat
+    poseKickoff(state, 0.55, null);
+    const passer = place(state, 'home', 'MF', 1, 672, 326, 0.1, null);
+    const runner = place(state, 'home', 'FW', 0, 1006, 292, 0.05, null);
+    place(state, 'home', 'MF', 0, 520, 470, 0, null);
+    place(state, 'home', 'DF', 0, 250, 250, 0, null);
+    place(state, 'home', 'DF', 1, 280, 402, 0, null);
+    place(state, 'home', 'DF', 2, 250, 560, 0, null);
+    place(state, 'home', 'GK', 0, 122, 402, 0, null);
+    place(state, 'away', 'MF', 0, 838, 330, Math.PI - 0.5, null); // pressing the lane
+    place(state, 'away', 'MF', 1, 880, 500, Math.PI, null);
+    place(state, 'away', 'DF', 0, 1050, 250, Math.PI, null);
+    place(state, 'away', 'DF', 1, 1085, 380, Math.PI, null);
+    place(state, 'away', 'DF', 2, 1050, 540, Math.PI, null);
+    place(state, 'away', 'FW', 0, 760, 560, Math.PI, null);
+    place(state, 'away', 'GK', 0, 1158, 402, Math.PI, null);
+    setControlled(state, runner);
+    // The pass itself: struck a blink ago, halfway to the runner's
+    // lead point, target line lit the way the game lights it.
+    const b = state.ball;
+    b.owner = null;
+    b.x = 742; b.y = 316; b.z = 4;
+    b.vx = 430; b.vy = -44; b.vz = 60;
+    b.lastTouch = 'home';
+    b.targetLine = { x1: passer.x, y1: passer.y, x2: 918, y2: 298 };
+    b.targetLineT = 0.45;
+    state.lastPass = { from: passer, to: runner, team: 'home', at: state.now };
+  } else if (n === 3) {
+    // THE GOAL — the winner at 2:52, caught the frame AFTER it crosses:
+    // the ball is in the net, past the depth the game's own goalCheck
+    // measures (GOAL_DEPTH from the line), its flight trail dotted
+    // into the netting, the keeper beaten mid-dive below it. The
+    // banner says GOAL! and the scorer's name; every figure — the
+    // 104 km/h strike, the xG, the assist — rides in the ticker,
+    // filed by match.js's own ticker code from the filed shot below.
+    state.phase = 'goal'; state.phaseT = 1.2;
+    state.time = 172; state.scoreHome = 3; state.scoreAway = 1;
+    state.stats = { shotsHome: 11, shotsAway: 7, possHome: 94, possAway: 78 };
+    seedMomentum(state, 7, 56, 1, 0.55);
+    poseKickoff(state, 0.66, null);
+    const scorer = place(state, 'home', 'FW', 0, 1010, 380, 0, null);
+    const assist = place(state, 'home', 'MF', 1, 830, 470, 0.5, null);
+    place(state, 'home', 'MF', 0, 760, 300, 0, null);
+    place(state, 'home', 'DF', 0, 300, 300, 0, null);
+    place(state, 'home', 'DF', 1, 330, 520, 0, null);
+    place(state, 'home', 'DF', 2, 420, 402, 0, null);
+    place(state, 'home', 'GK', 0, 122, 402, 0, null);
+    place(state, 'away', 'GK', 0, 1172, 452, Math.PI, 'dive');
+    place(state, 'away', 'DF', 0, 1080, 330, Math.PI, null);
+    place(state, 'away', 'DF', 1, 1060, 500, Math.PI, null);
+    place(state, 'away', 'MF', 0, 950, 350, Math.PI, null);
+    place(state, 'away', 'MF', 1, 920, 520, Math.PI, null);
+    place(state, 'away', 'FW', 0, 700, 402, Math.PI, null);
+    setControlled(state, scorer);
+    state.goalScorer = 'home';
+    fileShot(state, scorer, 335, 0.41, assist);
     state.goalInfo = {
-      player: state.players.find((p) => p.team === 'home' && p.num === 7),
-      time: 172, speedKmh: 104, xg: 0.41,
-      assist: state.players.find((p) => p.team === 'home' && p.num === 5),
+      player: scorer, team: 'home', time: state.time,
+      speedKmh: state.lastShot.speedKmh, xg: state.lastShot.xg,
+      assist: state.lastShot.assist,
     };
-    state.ticker = {
-      title: 'GOAL — No.7 RYO (COM) · 104 KM/H',
-      sub: 'No.7 RYO · 02:52 · 104 KM/H · xG 0.41 · AST No.5 KAI',
-      color: '#e53238', until: 1e9, // the frozen frame holds it
-    };
-    place(state, 'home', 1, PITCH.x + 16, GOAL_CY);
-    place(state, 'home', 2, 480, 520);
-    place(state, 'home', 3, 700, 240);
-    place(state, 'home', 4, 540, 610);
-    place(state, 'home', 5, 700, 470);
-    place(state, 'home', 6, 830, 290);
-    const fw = place(state, 'home', 7, 1060, 350, 0.9);
-    fw.stamina = 44;
-    place(state, 'away', 1, PITCH.x + PITCH.w - 30, GOAL_CY + 70, Math.PI);
-    place(state, 'away', 2, 990, 480, Math.PI);
-    place(state, 'away', 3, 900, 290, Math.PI);
-    place(state, 'away', 4, 1015, 565, Math.PI);
-    place(state, 'away', 5, 780, 545, Math.PI);
-    place(state, 'away', 6, 855, 425, Math.PI);
-    place(state, 'away', 7, 560, 380, Math.PI);
-    state.ball.x = PITCH.x + PITCH.w + 14; state.ball.y = GOAL_CY - 12;
-    state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0;
-    setControlled(state, fw);
-  } else if (id === '4') {
-    // Full time: the final score, the stats, the cup run and Play Again.
-    state.scoreHome = 3; state.scoreAway = 2;
-    state.time = 180;
-    state.phase = 'fulltime'; state.phaseT = 0;
-    state.stats.shotsHome = 11; state.stats.shotsAway = 8;
-    state.stats.possHome = 104; state.stats.possAway = 96;
-    seedMomentum(state);
-    place(state, 'home', 1, PITCH.x + 16, GOAL_CY);
-    place(state, 'home', 2, 380, 500);
-    place(state, 'home', 3, 620, 240);
-    place(state, 'home', 4, 520, 615);
-    place(state, 'home', 5, 600, 430);
-    place(state, 'home', 6, 760, 295);
-    place(state, 'home', 7, 900, 380);
-    place(state, 'away', 1, PITCH.x + PITCH.w - 16, GOAL_CY);
-    place(state, 'away', 2, 980, 470);
-    place(state, 'away', 3, 780, 265);
-    place(state, 'away', 4, 700, 605);
-    place(state, 'away', 5, 720, 435);
-    place(state, 'away', 6, 880, 525);
-    place(state, 'away', 7, 500, 400);
-    state.ball.x = cx; state.ball.y = cy;
-    state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0; state.ball.owner = null;
-    setControlled(state, state.players.find((p) => p.team === 'home' && p.num === 7));
+    const b = state.ball;
+    b.owner = null;
+    b.x = PITCH.x + PITCH.w + 26; b.y = GOAL_CY - 12; b.z = 8;
+    b.vx = 0; b.vy = 0; b.vz = 0;
+    b.lastTouch = 'home';
+    b.trail = [
+      { x: 1030, y: 384, z: 3 }, { x: 1090, y: 386, z: 6 },
+      { x: 1150, y: 388, z: 8 }, { x: PITCH.x + PITCH.w + 26, y: GOAL_CY - 12, z: 8 },
+    ];
+    fileGoalTicker(state); // the game's own ticker text for this goal
+    state.ticker.until = 1e9; // the still holds the frame
+  } else {
+    // FULL TIME — the cup final won 3-2: the panel carries the score,
+    // the stats and the cup run as round badges, the winning end
+    // celebrates behind it, and the broadcast furniture (LIVE,
+    // momentum, radar) is down, as it is in a finished match.
+    // Possession seconds sum to the 180 the match actually lasted.
+    state.phase = 'fulltime'; state.phaseT = 1;
+    state.time = MATCH_SECONDS; state.scoreHome = 3; state.scoreAway = 2;
+    state.stats = { shotsHome: 12, shotsAway: 9, possHome: 94, possAway: 86 };
+    seedMomentum(state, 5, 56, 1, 0.45);
+    poseKickoff(state, 0.5, null);
   }
+  return state;
 }

@@ -94,30 +94,53 @@ function updateGoalkeeper(state, gk, dt) {
   gk.releaseAt = 0;
 
   const incoming = !ball.owner && Math.abs(ball.vx) > 380 &&
-    ((gk.team === 'home' && ball.vx < 0 && ball.x < PITCH.x + 320) ||
-     (gk.team === 'away' && ball.vx > 0 && ball.x > PITCH.x + PITCH.w - 320));
+    ((gk.team === 'home' && ball.vx < 0 && ball.x < PITCH.x + 230) ||
+     (gk.team === 'away' && ball.vx > 0 && ball.x > PITCH.x + PITCH.w - 230));
   if (incoming) {
     // Dive toward the ball's line: a burst straight at the interception point.
     const t = clamp((goalX - ball.x) / (ball.vx || 1), 0, 0.6);
     movePlayerToward(gk, goalX + (ball.vx > 0 ? 10 : -10), clamp(ball.y + ball.vy * t, GOAL_CY - 80, GOAL_CY + 80), dt, true);
+    // The dive is a body shape, not just a direction of travel: the
+    // same pose the screenshot scenes stage, struck here in live play.
+    gk.pose = 'dive'; gk.poseT = Math.max(gk.poseT || 0, 0.3);
   } else {
     movePlayerToward(gk, goalX, targetY, dt, false);
   }
-  // Caught it (a slow ball rolls into his hands): he holds it, and the
-  // hold-and-distribute logic above lets it go again a beat later. A
-  // catch taken off a genuinely goalbound strike earns the broadcast
-  // ticker its BIG SAVE line — a slow roller rolling in does not.
+  // The save itself, when the ball reaches him: a ball he can get his
+  // body behind. A gatherable one he catches and holds (the
+  // hold-and-distribute logic above lets it go again a beat later);
+  // a firm one — arriving under 620, which measured real shots do
+  // after friction has had the flight at them — he can only parry,
+  // turned away from goal to a flank, live for whoever reacts first.
+  // Anything harder beats him clean if it is on target: before this
+  // split, nothing at shot speed could be stopped at all, because the
+  // only hands the keeper had were the outfield trap rule (520).
   if (!ball.owner && gk.stagger <= 0 && state.now >= (gk.noCatchUntil || 0) && ball.z < 60 &&
-      Math.hypot(gk.x - ball.x, gk.y - ball.y) < 26 && Math.hypot(ball.vx, ball.vy) < 520) {
+      Math.hypot(gk.x - ball.x, gk.y - ball.y) < 20) {
     const sp = Math.hypot(ball.vx, ball.vy);
     const goalbound = gk.team === 'home' ? ball.vx < 0 : ball.vx > 0;
-    if (sp > 300 && goalbound && (!state.ticker || state.now > state.ticker.until - 1.2)) {
-      setTicker(state, `BIG SAVE — ${TEAMS[gk.team].short} GK ${playerName(gk)}`,
-        `${TEAMS[gk.team].name} KEEPER DENIES THE SHOT`, TEAMS[gk.team].color, 3.0);
+    if ((goalbound && sp < 620) || sp < 520) {
+      if (sp > 300 && goalbound && (!state.ticker || state.now > state.ticker.until - 1.2)) {
+        setTicker(state, `BIG SAVE — ${TEAMS[gk.team].short} GK ${playerName(gk)}`,
+          `${TEAMS[gk.team].name} KEEPER DENIES THE SHOT`, TEAMS[gk.team].color, 3.0);
+      }
+      if (sp < 520) {
+        ball.owner = gk;
+        ball.lastTouch = gk.team;
+        ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;
+      } else {
+        // Parried: back out the way it came, bent toward a touchline.
+        const awayX = gk.team === 'home' ? 1 : -1;
+        const sideY = ball.y < GOAL_CY ? -1 : 1;
+        ball.vx = awayX * sp * 0.28;
+        ball.vy = sideY * 230;
+        ball.vz = 130;
+        ball.noTrapUntil = state.now + 0.2;
+        gk.noCatchUntil = state.now + 0.5; // he does not gather his own parry
+        gk.pose = 'dive'; gk.poseT = 0.45;
+        state.audio.kick(0.7);
+      }
     }
-    ball.owner = gk;
-    ball.lastTouch = gk.team;
-    ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;
   }
 }
 
@@ -173,6 +196,10 @@ function presserTackle(state, tackler, carrier, dt, rate) {
   if (!tackler || !carrier || carrier.role === 'GK') return;
   const d = Math.hypot(tackler.x - carrier.x, tackler.y - carrier.y);
   if (d >= 30 || Math.random() >= dt * rate) return;
+  // Same body language as the user's own tackle (ball.js): sprinting
+  // in means a slide, arriving upright means a lunge.
+  tackler.pose = tackler.sprinting ? 'slide' : 'lunge';
+  tackler.poseT = tackler.sprinting ? 0.5 : 0.4;
   carrier.stagger = 0.4;
   const ball = state.ball;
   ball.lastTouch = tackler.team;
@@ -219,10 +246,37 @@ function updateHomeTeammates(state, dt) {
   if (carrier && carrier.team === 'away') presserTackle(state, presser, carrier, dt, 1.2);
 }
 
+// The goal celebration: for the 2.6 seconds the banner is up, the
+// scoring side does not freeze mid-stride (it used to — every outfield
+// updater bails outside 'play'). The scorer jogs for the corner flag
+// and the men near him run in to mob him; the rest hold their spots,
+// and the beaten side stands where the goal left them.
+function celebrate(state, dt) {
+  const team = state.goalScorer;
+  if (!team) return;
+  const scorer = (state.goalInfo && state.goalInfo.player) ||
+    state.players.find((p) => p.team === team && p.role === 'FW');
+  if (!scorer) return;
+  const atk = TEAMS[team].attack;
+  const cornerX = atk > 0 ? PITCH.x + PITCH.w - 34 : PITCH.x + 34;
+  const cornerY = scorer.y < GOAL_CY ? PITCH.y + 34 : PITCH.y + PITCH.h - 34;
+  movePlayerToward(scorer, cornerX, cornerY, dt, false);
+  let k = 0;
+  for (const p of teamOf(state, team)) {
+    if (p === scorer || p.role === 'GK') continue;
+    const d = Math.hypot(p.x - scorer.x, p.y - scorer.y);
+    if (d < 330) {
+      const a = (k++ / 6) * Math.PI * 2 + 0.5;
+      movePlayerToward(p, scorer.x + Math.cos(a) * 58, scorer.y + Math.sin(a) * 58, dt, d > 130);
+    }
+  }
+}
+
 export function updateAI(state, dt) {
   updateTeamTactics(state);
   updateGoalkeeper(state, goalkeeperOf(state, 'home'), dt);
   updateGoalkeeper(state, goalkeeperOf(state, 'away'), dt);
+  if (state.phase === 'goal') { celebrate(state, dt); return; }
   updateCpuOutfield(state, dt);
   updateHomeTeammates(state, dt);
 }

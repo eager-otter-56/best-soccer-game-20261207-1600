@@ -43,12 +43,14 @@ export function createBroadcast(stage) {
       <canvas width="${MOM_W}" height="${MOM_H}"></canvas></div>
     <div class="ticker"><div class="bar"></div><div class="body"><div class="title"></div><div class="sub"></div></div></div>`;
   stage.appendChild(root);
+  const liveEl = root.querySelector('.live');
+  const momEl = root.querySelector('.mom');
   const dot = root.querySelector('.live .dot');
   const momCanvas = root.querySelector('.mom canvas');
-  // index.html sizes every canvas to the full stage; the strip needs
-  // its own inline size or it paints over the whole frame (the radar
-  // learned this first — same fix).
-  momCanvas.style.cssText = `width:${MOM_W}px; height:${MOM_H}px; display:block;`;
+  // The strip canvas paints at its attribute size (208x46): index.html
+  // scopes its stage-sized canvas rule to #game alone, so no inline
+  // size override is needed here any more.
+  momCanvas.style.display = 'block';
   const g = momCanvas.getContext('2d');
   const ticker = root.querySelector('.ticker');
   const tickBar = root.querySelector('.ticker .bar');
@@ -86,6 +88,12 @@ export function createBroadcast(stage) {
   }
 
   function update(state) {
+    // At the whistle the broadcast furniture comes down: a match that
+    // has ended is not LIVE, and its momentum strip and radar belong
+    // to the game that was, behind the full-time panel.
+    const over = state.phase === 'fulltime';
+    liveEl.style.display = over ? 'none' : 'flex';
+    momEl.style.display = over ? 'none' : 'block';
     // The LIVE dot breathes on the match clock's own beat, so a frozen
     // still (state.now pinned) always catches it lit.
     dot.style.opacity = Math.floor(state.now * 1.3) % 2 === 0 ? '1' : '0.25';

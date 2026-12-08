@@ -1,7 +1,7 @@
 // Match state: the clock, the score, kick-offs, throw-ins / goal kicks /
 // corners, goal celebrations and the full-time whistle. The match always
 // ends: at 03:00 the whistle blows and the FULL TIME screen takes over.
-import { FORMATION, GOAL_CY, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, MATCH_SECONDS, PITCH, TEAMS, playerName } from './config.js';
+import { FORMATION, GOAL_CY, GOAL_DEPTH, MATCH_SECONDS, PITCH, STAMINA_MAX, TEAMS, playerName } from './config.js';
 import { createBall, goalCheck } from './ball.js';
 import { createPlayers, formationSpot, goalkeeperOf, setControlled } from './players.js';
 
@@ -160,11 +160,7 @@ export function updateMatch(state, dt) {
         time: state.time, speedKmh: null, xg: null, assist: null,
       };
     }
-    const gi = state.goalInfo;
-    setTicker(state,
-      `GOAL — ${gi && gi.player ? `No.${gi.player.num} ${playerName(gi.player)}` : TEAMS[goal].name} (${TEAMS[goal].short})${gi && gi.speedKmh ? ` · ${gi.speedKmh} KM/H` : ''}`,
-      goalInfoText(state) || `${TEAMS[goal].name} SCORE`,
-      TEAMS[goal].color, 3.8);
+    fileGoalTicker(state);
     state.phase = 'goal';
     state.phaseT = 0;
     state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0;
@@ -195,7 +191,28 @@ export function secondsText(seconds) {
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 }
 
-// The scorer line both renderers print under the GOAL! banner:
+// File the goal's lower-third ticker from the settled goalInfo: the
+// one place this text is built, so a live goal and the staged goal
+// still (shots.js calls this too) can never tell two different stories.
+export function fileGoalTicker(state) {
+  const goal = state.goalScorer;
+  const gi = state.goalInfo;
+  setTicker(state,
+    `GOAL — ${gi && gi.player ? `No.${gi.player.num} ${playerName(gi.player)}` : TEAMS[goal].name} (${TEAMS[goal].short})${gi && gi.speedKmh ? ` · ${gi.speedKmh} KM/H` : ''}`,
+    goalInfoText(state) || `${TEAMS[goal].name} SCORE`,
+    TEAMS[goal].color, 3.8);
+}
+
+// Just the scorer's name for the GOAL! banner itself ("No.7 RYO"):
+// the banner stays slim — GOAL! plus who scored — and every figure
+// (speed, xG, assist) lives in the ticker filed above, not both.
+export function goalScorerText(state) {
+  const gi = state.goalInfo;
+  if (!gi || !gi.player) return '';
+  return `No.${gi.player.num} ${playerName(gi.player)}`;
+}
+
+// The scorer line the broadcast ticker prints for a goal:
 // "No.5 RYO · 02:34 · 104 KM/H · xG 0.41 · AST No.4 KAI" — the figures
 // and the assist appear only when the goal really came from a filed shot.
 export function goalInfoText(state) {
@@ -220,6 +237,19 @@ export function restartMatch(state) {
   state.phase = 'play'; state.phaseT = 0;
   state.stats = { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 };
   state.momentum = []; state._momAcc = 0; state._momT = 0;
+  // A new match starts clean, all of it: fresh legs (stamina used to
+  // carry over, so match two began on match one's tired legs), no
+  // leftover shot/pass bookkeeping to credit the wrong man, no stale
+  // tactics clock, no half-charged gauge.
+  state.lastPass = null; state.lastShot = null;
+  state.goalScorer = null; state.goalInfo = null;
+  state.tactics = null; // rebuilt by tactics.js on the next tick
+  state.powerCharge = 0; state.shotGaugeT = 0;
+  for (const p of state.players) {
+    p.stamina = STAMINA_MAX;
+    p.pose = null; p.poseT = 0;
+    p.tackleReady = 0; p.releaseAt = 0; p.noCatchUntil = 0;
+  }
   resetForKickoff(state, 'home');
   setControlled(state, state.players.find((p) => p.team === 'home' && p.role === 'MF'));
 }

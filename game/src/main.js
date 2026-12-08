@@ -26,7 +26,7 @@ import { VIEW_H, VIEW_W } from './config.js';
 import { Input } from './input.js';
 import { AudioFX } from './audio.js';
 import { createMatch, restartMatch, updateMatch } from './match.js';
-import { doPass, doShoot, doTackle, updateBall } from './ball.js';
+import { doPass, doPassToward, doShoot, shotAimY, doTackle, updateBall } from './ball.js';
 import { autoSwitch, controlledPlayer, cycleControlled, movePlayerToward, updatePlayerTimers } from './players.js';
 import { updateAI } from './ai.js';
 import { render } from './render.js';
@@ -80,7 +80,7 @@ if (shot) {
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    if (state.phase !== 'fulltime') step(dt);
+    step(dt);
     drawFrame();
     radar.update(state);
     broadcast.update(state);
@@ -90,6 +90,22 @@ if (shot) {
 
   function step(dt) {
     audio.ensure();
+    // Full time used to stop the world: frame() skipped step() entirely
+    // in this phase, which left the restart handlers below unreachable
+    // (R and the Play Again button both live in step) and froze the
+    // match clock, so the LIVE dot and the crowd stopped breathing
+    // behind the panel. Now the phase gets its own small branch: the
+    // clock still advances (updateMatch counts state.now, then bails),
+    // and the two ways back into a match actually fire.
+    if (state.phase === 'fulltime') {
+      if (input.hit('KeyR')) restartMatch(state);
+      if (input.mouse.leftPressed &&
+          input.mouse.x >= 520 && input.mouse.x <= 760 && input.mouse.y >= 512 && input.mouse.y <= 568) {
+        restartMatch(state);
+      }
+      updateMatch(state, dt);
+      return;
+    }
     const me = controlledPlayer(state);
     if (state.phase === 'play') {
       // Movement: steer the controlled player with the same acceleration /
@@ -99,8 +115,8 @@ if (shot) {
         movePlayerToward(me, me.x + mv.x * 70, me.y + mv.y * 70, dt, input.sprinting());
       }
       // Actions.
-      if (input.hit('KeyJ')) doPass(state, me);
-      if (input.hit('KeyK') && doShoot(state, me, 0.85)) {
+      if (input.hit('KeyJ')) doPass(state, me, true);
+      if (input.hit('KeyK') && doShoot(state, me, 0.85, shotAimY(state, me))) {
         state.shotGaugeT = 0.4; state.shotGaugePower = 0.85;
         state.shotGaugeX = me.x; state.shotGaugeY = me.y;
       }
@@ -108,11 +124,13 @@ if (shot) {
       if (input.hit('Tab')) cycleControlled(state);
       if (input.mouse.rightPressed) cycleControlled(state);
       if (input.mouse.leftPressed) {
-        // Click toward a point: pass in that direction when we have the ball.
+        // Click toward a point: pass in that direction when we have the
+        // ball — to the best-placed teammate that way (ball.js), not
+        // simply to the most open man wherever he happens to be.
         if (state.ball.owner === me) {
           const dx = input.mouse.x - me.x, dy = input.mouse.y - me.y;
           const d = Math.hypot(dx, dy) || 1;
-          if (d > 40) doPass(state, me);
+          if (d > 40) doPassToward(state, me, input.mouse.x, input.mouse.y);
         }
       }
       // Space: hold to charge the shot, release to shoot.
@@ -121,7 +139,7 @@ if (shot) {
         state.powerCharge = Math.min(1, shotChargeT / 0.7);
       } else if (state.powerCharge > 0.05) {
         const charge = state.powerCharge;
-        if (doShoot(state, me, 0.45 + charge * 0.55)) {
+        if (doShoot(state, me, 0.45 + charge * 0.55, shotAimY(state, me))) {
           state.shotGaugeT = 0.4; state.shotGaugePower = charge;
           state.shotGaugeX = me.x; state.shotGaugeY = me.y;
         }
@@ -133,12 +151,6 @@ if (shot) {
       }
       if (input.hit('KeyM')) audio.muted = !audio.muted;
       autoSwitch(state, dt);
-    }
-    if (input.hit('KeyR') && state.phase === 'fulltime') restartMatch(state);
-    // Clicking Play Again on the full-time screen restarts too.
-    if (state.phase === 'fulltime' && input.mouse.leftPressed &&
-        input.mouse.x >= 520 && input.mouse.x <= 760 && input.mouse.y >= 512 && input.mouse.y <= 568) {
-      restartMatch(state);
     }
     if (state.shotGaugeT > 0) state.shotGaugeT -= dt;
     for (const p of state.players) updatePlayerTimers(p, dt);

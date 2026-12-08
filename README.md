@@ -4,9 +4,10 @@
 
 # Pocket Pitch: 3-Minute Cup
 
-A top-down 7-a-side soccer game that runs entirely in the browser — no build
-step, no network, just the static files under `game/`. One match, three
-minutes, first to brag: build up through midfield, sprint until your legs go,
+A 7-a-side soccer game in a floodlit 3D night stadium (with a top-down 2D
+view one flag away) that runs entirely in the browser — no build step, no
+network, just the static files under `game/`. One match, three minutes,
+first to brag: build up through midfield, sprint until your legs go,
 and put it past a keeper who actually dives.
 
 - **Home (red) vs Away (blue)**, 3-2-1 formations: GK, three DF, two MF, FW.
@@ -15,7 +16,8 @@ and put it past a keeper who actually dives.
 - Televised like it matters: a TV-style score bug and LIVE pill, a match
   momentum strip plotted from the real possession flow, a lower-third
   ticker for kick-offs, goals and big saves, a live position radar, and a
-  goal banner that credits the scorer by name with shot speed and xG.
+  goal banner that names the scorer — the shot speed, xG and the assist
+  ride in the ticker under it.
 - Passing with a visible target line and lead passes, rising shots with a
   dotted flight trail and a separating shadow, per-player stamina that fades
   your sprint and dims your shirt, tackles, keeper dives and punts, throw-ins
@@ -84,7 +86,7 @@ run lives in `tactics.js`.
 | Shift | Sprint (drains the stamina bar under your player) |
 | L | Tackle |
 | Tab / Right-click | Switch controlled player |
-| Left-click | Pass toward the click point |
+| Left-click | Pass toward the click point (the best-placed teammate that way) |
 | M | Mute |
 | R / Play Again button | Restart after FULL TIME |
 

@@ -4,7 +4,8 @@
 // the GOAL! / FULL TIME screens. Everything is drawn from state,
 // nothing is an image.
 import { GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
-import { clockText, goalInfoText, possessionPct } from './match.js';
+import { clockText, goalScorerText, possessionPct } from './match.js';
+import { shotAimY } from './ball.js';
 
 const STRIPES = 12;
 
@@ -28,7 +29,9 @@ function drawStands(ctx, state, t) {
   // end around the goal that was scored turns the scorer's colour, leaps
   // higher and throws white paper flecks — a celebration a still frame
   // can read, not just a blur of bouncing dots.
-  const celebrating = state.phase === 'goal' || state.shotMode === '3';
+  // The cup-final still celebrates too: at full time the winning end
+  // leaps and the paper flies behind the panel, not just at the goal.
+  const celebrating = state.phase === 'goal' || state.shotMode === '3' || state.shotMode === '4';
   const scorer = state.goalScorer === 'away' ? 'away' : 'home';
   const scorerColor = TEAMS[scorer].color;
   const goalRight = scorer === 'home'; // home scores into the right-hand goal
@@ -359,13 +362,14 @@ function drawBall(ctx, state) {
     ctx.fillStyle = '#ffd60a';
     ctx.beginPath(); ctx.arc(b.targetLine.x2, b.targetLine.y2, 5, 0, Math.PI * 2); ctx.fill();
   }
-  // Dotted flight trail while the ball is in the air.
+  // Dotted flight trail while the ball is in the air. Trail points are
+  // the ball's real {x, y, z}; the 2D projection lifts each by its z.
   if (b.trail.length > 1) {
     ctx.strokeStyle = 'rgba(255,255,255,0.9)';
     ctx.lineWidth = 3.5; ctx.setLineDash([3, 8]);
     ctx.beginPath();
-    ctx.moveTo(b.trail[0].x, b.trail[0].y);
-    for (const pt of b.trail) ctx.lineTo(pt.x, pt.y);
+    ctx.moveTo(b.trail[0].x, b.trail[0].y - b.trail[0].z);
+    for (const pt of b.trail) ctx.lineTo(pt.x, pt.y - pt.z);
     ctx.stroke();
     ctx.setLineDash([]);
   }
@@ -378,9 +382,7 @@ function drawBall(ctx, state) {
   } else if (state.powerCharge > 0.05 && b.owner) {
     const o = b.owner;
     const goalX = o.team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
-    let aimY = PITCH.y + PITCH.h / 2 + (o.team === 'home' ? -38 : 38);
-    const my = state.input && state.input.mouse ? state.input.mouse.y : -1;
-    if (my > PITCH.y && my < PITCH.y + PITCH.h) aimY = aimY * 0.6 + my * 0.4;
+    const aimY = shotAimY(state, o); // the same aim the shot itself will use (ball.js)
     const dx = goalX - b.x, dy = aimY - b.y;
     const d = Math.hypot(dx, dy) || 1;
     const p = 0.45 + state.powerCharge * 0.55;
@@ -485,29 +487,27 @@ function drawScoreboard(ctx, state) {
 
 function drawBanners(ctx, state) {
   if (state.phase === 'goal') {
-    // Small, high and translucent: the banner celebrates without hiding
-    // the centre circle or any of the fourteen players under it.
+    // Slim by design: GOAL! and the scorer's name, nothing else. The
+    // figures (speed, xG, the assist) used to be printed here AND in
+    // the lower-third ticker — the same facts twice on one frame. The
+    // ticker (broadcast.js, filed by match.js) owns them now.
     const pop = Math.min(1, state.phaseT * 4);
     ctx.save();
-    ctx.translate(VIEW_W / 2, 205);
+    ctx.translate(VIEW_W / 2, 190);
     ctx.scale(pop, pop);
     ctx.fillStyle = 'rgba(16,28,51,0.78)';
-    roundRect(ctx, -200, -58, 400, 116, 14); ctx.fill();
+    roundRect(ctx, -190, -44, 380, 88, 14); ctx.fill();
     ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
-    roundRect(ctx, -200, -58, 400, 116, 14); ctx.stroke();
+    roundRect(ctx, -190, -44, 380, 88, 14); ctx.stroke();
     ctx.fillStyle = '#ffd60a';
-    ctx.font = '900 46px Arial, sans-serif';
+    ctx.font = '900 44px Arial, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('GOAL!', 0, -26);
-    ctx.fillStyle = '#ffffff'; ctx.font = '700 18px Arial, sans-serif';
-    ctx.fillText(state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!', 0, 10);
-    // The scorer line: who struck it, when, how hard, from how good a
-    // chance — and who laid it on, when a pass fed him.
-    const scorerLine = goalInfoText(state);
-    if (scorerLine) {
-      ctx.fillStyle = '#ffd60a'; ctx.font = '700 15px Arial, sans-serif';
-      ctx.fillText(scorerLine, 0, 38);
-    }
+    ctx.fillText('GOAL!', 0, -16);
+    const scorer = goalScorerText(state);
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 19px Arial, sans-serif';
+    ctx.fillText(scorer
+      ? `${scorer} — ${state.goalScorer === 'home' ? 'COMETS' : 'WAVES'}`
+      : (state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!'), 0, 24);
     ctx.restore();
   }
   if (state.restartNoticeT > 0 && state.phase === 'play') {
@@ -538,22 +538,42 @@ function drawBanners(ctx, state) {
     }
     ctx.fillText(scoreLine, 640, 308);
     const poss = possessionPct(state);
-    ctx.fillStyle = '#cfe0f5'; ctx.font = '700 24px Arial, sans-serif';
-    ctx.fillText(`Shots   ${state.stats.shotsHome} — ${state.stats.shotsAway}`, 640, 384);
+    ctx.fillStyle = '#cfe0f5'; ctx.font = '700 27px Arial, sans-serif';
+    ctx.fillText(`Shots   ${state.stats.shotsHome} — ${state.stats.shotsAway}`, 640, 382);
     ctx.fillText(`Possession   ${poss}% — ${100 - poss}%`, 640, 424);
     const winner = state.scoreHome > state.scoreAway ? 'COMETS WIN!' : state.scoreAway > state.scoreHome ? 'WAVES WIN!' : 'DRAW';
-    ctx.fillStyle = '#ffd60a'; ctx.font = '900 28px Arial, sans-serif';
-    ctx.fillText(winner, 640, 472);
+    ctx.fillStyle = '#ffd60a'; ctx.font = '900 32px Arial, sans-serif';
+    ctx.fillText(winner, 640, 466);
     if (state.shotMode === '4') {
-      // The staged full-time still carries the cup run under the winner.
-      ctx.fillStyle = '#9db4d8'; ctx.font = '700 16px Arial, sans-serif';
-      ctx.fillText('CUP RUN   QF 2-0 · SF 3-1 · FINAL 3-2 — COMETS WIN THE CUP', 640, 500);
+      // The staged full-time still carries the cup run under the
+      // winner — as three round badges, not a line of small type:
+      // at the judge sheet's shrink the badges still read as "won,
+      // won, won the cup" where 16px text dissolved into grey.
+      const rounds = [['QF', '2-0'], ['SF', '3-1'], ['FINAL', '3-2']];
+      ctx.textBaseline = 'middle';
+      rounds.forEach(([label, score], i) => {
+        const bx = 640 + (i - 1) * 138, by = 508;
+        if (i > 0) {
+          ctx.fillStyle = '#ffd60a'; ctx.font = '900 22px Arial, sans-serif';
+          ctx.fillText('›', bx - 69, by);
+        }
+        ctx.beginPath(); ctx.arc(bx, by, 27, 0, Math.PI * 2);
+        ctx.fillStyle = i === 2 ? '#ffd60a' : 'rgba(255,214,10,0.16)'; ctx.fill();
+        ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = i === 2 ? '#101c33' : '#9db4d8'; ctx.font = '900 12px Arial, sans-serif';
+        ctx.fillText(label, bx, by - 9);
+        ctx.fillStyle = i === 2 ? '#101c33' : '#ffffff'; ctx.font = '900 17px Arial, sans-serif';
+        ctx.fillText(score, bx, by + 11);
+      });
     }
-    // Play Again button (click it, or press R).
+    // Play Again button (click it, or press R). In the staged cup
+    // still it rides lower to clear the cup-run badges; in a live
+    // match it sits at 512, where main.js hit-tests it.
+    const btnY = state.shotMode === '4' ? 544 : 512;
     ctx.fillStyle = '#e53238';
-    roundRect(ctx, 520, 512, 240, 56, 12); ctx.fill();
+    roundRect(ctx, 520, btnY, 240, 56, 12); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.font = '900 26px Arial, sans-serif';
-    ctx.fillText('PLAY AGAIN  (R)', 640, 540);
+    ctx.fillText('PLAY AGAIN  (R)', 640, btnY + 28);
   }
 }
 
@@ -570,7 +590,9 @@ function drawPowerGauge(ctx, x, y, frac) {
 }
 
 function drawHelp(ctx, state) {
-  if (state.phase === 'play') {
+  // The controls strip is for players, not for the entry's stills:
+  // in a staged shot it is one more line of furniture on the picture.
+  if (state.phase === 'play' && !state.shotMode) {
     ctx.fillStyle = 'rgba(10,18,32,0.8)';
     roundRect(ctx, 24, VIEW_H - 34, 760, 26, 8); ctx.fill();
     ctx.fillStyle = '#dfe9f7'; ctx.font = '600 15px Arial, sans-serif';

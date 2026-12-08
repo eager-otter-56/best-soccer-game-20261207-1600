@@ -8,7 +8,8 @@
 // screen in 2D) points down -z, so the broadcast camera sitting south of
 // the pitch sees the game the same way round as the 2D view.
 import { GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
-import { clockText, goalInfoText, possessionPct } from './match.js';
+import { clockText, goalScorerText, possessionPct } from './match.js';
+import { shotAimY } from './ball.js';
 
 const S = 10; // game pixels per world unit
 const CX = PITCH.x + PITCH.w / 2;
@@ -65,12 +66,19 @@ function buildHud(stage) {
     #hud3d .ft { position:absolute; inset:0; background:rgba(8,14,28,0.72); display:none; }
     #hud3d .ft .panel { position:absolute; left:340px; top:170px; width:600px; height:440px; background:#101c33;
       border:3px solid #ffd60a; border-radius:20px; text-align:center; color:#fff; }
-    #hud3d .ft .title { margin-top:22px; font-weight:900; font-size:52px; color:#ffd60a; }
-    #hud3d .ft .score { margin-top:16px; font-weight:900; font-size:52px; }
-    #hud3d .ft .stat { margin-top:20px; font-weight:700; font-size:24px; color:#cfe0f5; }
-    #hud3d .ft .winner { margin-top:22px; font-weight:900; font-size:28px; color:#ffd60a; }
-    #hud3d .ft .cuprun { margin-top:10px; font-weight:700; font-size:16px; line-height:1.35; color:#9db4d8; display:none; }
-    #hud3d .ft .cuprun .fin { color:#ffd60a; font-weight:900; }
+    #hud3d .ft .title { margin-top:22px; font-weight:900; font-size:54px; color:#ffd60a; }
+    #hud3d .ft .score { margin-top:16px; font-weight:900; font-size:58px; }
+    #hud3d .ft .stat { margin-top:20px; font-weight:700; font-size:27px; color:#cfe0f5; }
+    #hud3d .ft .winner { margin-top:22px; font-weight:900; font-size:32px; color:#ffd60a; }
+    #hud3d .ft .cuprun { margin-top:14px; display:none; align-items:center; justify-content:center; gap:12px; }
+    #hud3d .ft .cuprun .bdg { width:76px; height:76px; border-radius:50%; border:3px solid #ffd60a;
+      background:rgba(255,214,10,0.16); display:flex; flex-direction:column; align-items:center; justify-content:center; }
+    #hud3d .ft .cuprun .bdg .rl { font-weight:900; font-size:13px; color:#9db4d8; }
+    #hud3d .ft .cuprun .bdg .rs { font-weight:900; font-size:19px; color:#fff; margin-top:2px; }
+    #hud3d .ft .cuprun .bdg.fin { background:#ffd60a; }
+    #hud3d .ft .cuprun .bdg.fin .rl { color:#101c33; }
+    #hud3d .ft .cuprun .bdg.fin .rs { color:#101c33; }
+    #hud3d .ft .cuprun .arr { font-weight:900; font-size:24px; color:#ffd60a; }
     #hud3d .ft .panel.withcup { top:118px; height:492px; }
     #hud3d .ft .panel.withcup .winner { margin-top:12px; }
     #hud3d .ft .again { position:absolute; left:520px; top:512px; width:240px; height:56px; line-height:56px;
@@ -87,7 +95,7 @@ function buildHud(stage) {
     <div class="gauge"><div class="lab">POWER</div><div class="track"><i></i></div></div>
     <div class="ft"><div class="panel"><div class="title">FULL TIME</div><div class="score"></div>
       <div class="stat shots"></div><div class="stat poss"></div><div class="winner"></div>
-      <div class="cuprun"><div>CUP RUN — QF 2-0</div><div>SF 3-1</div><div class="fin">FINAL 3-2 — COMETS WIN THE CUP</div></div></div>
+      <div class="cuprun"><div class="bdg"><span class="rl">QF</span><span class="rs">2-0</span></div><div class="arr">›</div><div class="bdg"><span class="rl">SF</span><span class="rs">3-1</span></div><div class="arr">›</div><div class="bdg fin"><span class="rl">FINAL</span><span class="rs">3-2</span></div></div></div>
       <div class="again">PLAY AGAIN&nbsp; (R)</div></div>`;
   stage.appendChild(hud);
   return {
@@ -108,6 +116,7 @@ function buildHud(stage) {
     ftShots: hud.querySelector('.ft .shots'),
     ftPoss: hud.querySelector('.ft .poss'),
     ftWinner: hud.querySelector('.ft .winner'),
+    ftAgain: hud.querySelector('.ft .again'),
   };
 }
 
@@ -651,13 +660,6 @@ export function createRenderer3D(canvas) {
   pressCone.visible = false;
   scene.add(pressCone);
 
-  // The support-run arrow (tactics still only): a dashed lane with a
-  // cone head, laid along state.runArrow when a scene stages one.
-  const runArrowLine = makeThickLine(0x38e1ff, 0.95, 0.3);
-  const runArrowHead = new THREE.Mesh(new THREE.ConeGeometry(0.85, 2.4, 10), new THREE.MeshBasicMaterial({ color: '#38e1ff' }));
-  runArrowHead.visible = false;
-  scene.add(runArrowHead);
-
   const dummy = new THREE.Object3D();
   const tmpColor = new THREE.Color();
   let lastCelebrating = null;
@@ -703,7 +705,9 @@ export function createRenderer3D(canvas) {
   }
 
   function syncCrowd(state) {
-    const celebrating = state.phase === 'goal' || state.shotMode === '3';
+    // The cup-final still celebrates behind its panel too (shot 4):
+    // the winning end leaps and the confetti is already in the air.
+    const celebrating = state.phase === 'goal' || state.shotMode === '3' || state.shotMode === '4';
     const scorer = state.goalScorer === 'away' ? 'away' : 'home';
     const goalEast = scorer === 'home';
     const t = state.now;
@@ -759,8 +763,10 @@ export function createRenderer3D(canvas) {
     let armA = -swing * 0.38, armB = swing * 0.38;
     let bodyPitch = 0;
     let liftY = Math.abs(Math.sin(p.runPhase || 0)) * (speed > 25 ? 0.09 : 0);
-    // Staged poses (shots.js only — live players never carry one): the
-    // whole figure pitches and drops as one body, limbs set to match.
+    // Body poses: a tackle's slide or lunge, a keeper's dive — set by
+    // the game itself (ball.js / ai.js) as well as by the staged
+    // scenes. The whole figure pitches and drops as one body, limbs
+    // set to match.
     if (p.pose === 'dive') {
       // Horizontal, head first toward the ball, both gloves reaching.
       bodyPitch = -1.35; liftY = 0.3;
@@ -798,6 +804,12 @@ export function createRenderer3D(canvas) {
     // A posed body (slide / dive / lunge) is on the ground; a bar floating
     // upright over it reads as debris, so posed men show no bar at all.
     m.bar.visible = !p.pose;
+    // The bar is a world-sized plane, so in the close cover camera the
+    // nearest men's bars ballooned until they read as floating planks.
+    // Shrink the bar as its man nears the camera, capping its screen
+    // size at roughly what it is from the broadcast camera (~85 units).
+    const camD = camera.position.distanceTo(m.group.position);
+    m.bar.scale.setScalar(Math.max(0.55, Math.min(1, camD / 85)));
   }
 
   function syncBall(state) {
@@ -817,9 +829,10 @@ export function createRenderer3D(canvas) {
       setThickLine(targetLine, []);
       targetDot.visible = false;
     }
-    // Flight trail along the ground the ball has covered.
+    // Flight trail: the ball's real {x, y, z} history, raised by z —
+    // the trail floats with the ball instead of smearing on the turf.
     if (b.trail.length > 1) {
-      setThickLine(trailLine, b.trail.map((pt) => [wx(pt.x), 0.35, wz(pt.y)]), false);
+      setThickLine(trailLine, b.trail.map((pt) => [wx(pt.x), 0.35 + pt.z / S, wz(pt.y)]), false);
     } else setThickLine(trailLine, []);
     // Predicted arc: the rest of the flight while airborne, or the shot
     // that would happen on release while Space is charging.
@@ -828,9 +841,7 @@ export function createRenderer3D(canvas) {
     else if (state.powerCharge > 0.05 && b.owner) {
       const o = b.owner;
       const goalX = o.team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
-      let aimY = PITCH.y + PITCH.h / 2 + (o.team === 'home' ? -38 : 38);
-      const my = state.input && state.input.mouse ? state.input.mouse.y : -1;
-      if (my > PITCH.y && my < PITCH.y + PITCH.h) aimY = aimY * 0.6 + my * 0.4;
+      const aimY = shotAimY(state, o); // the same aim the shot itself will use (ball.js)
       const dx = goalX - b.x, dy = aimY - b.y;
       const d = Math.hypot(dx, dy) || 1;
       const pw = 0.45 + state.powerCharge * 0.55;
@@ -866,25 +877,6 @@ export function createRenderer3D(canvas) {
     } else pressCone.visible = false;
   }
 
-  function syncRunArrow(state) {
-    const ra = state.runArrow;
-    if (!ra || !ra.pts || ra.pts.length < 2) {
-      setThickLine(runArrowLine, []);
-      runArrowHead.visible = false;
-      return;
-    }
-    setThickLine(runArrowLine, ra.pts.map(([x, y]) => [wx(x), 0.35, wz(y)]), true);
-    const a = ra.pts[ra.pts.length - 2], b = ra.pts[ra.pts.length - 1];
-    _va.set(wx(b[0]), 0.35, wz(b[1]));
-    _vb.set(wx(a[0]), 0.35, wz(a[1]));
-    _vd.subVectors(_va, _vb);
-    if (_vd.lengthSq() < 0.0001) { runArrowHead.visible = false; return; }
-    _vd.normalize();
-    runArrowHead.position.copy(_va).addScaledVector(_vd, 0.8);
-    runArrowHead.quaternion.setFromUnitVectors(_up, _vd);
-    runArrowHead.visible = true;
-  }
-
   function syncHud(state) {
     hud.nums.textContent = `${state.scoreHome} — ${state.scoreAway}`;
     // The bug's clock segment: the running clock (blinking red in the
@@ -900,15 +892,23 @@ export function createRenderer3D(canvas) {
       const pop = Math.min(1, state.phaseT * 4);
       hud.goal.style.display = 'block';
       hud.goal.style.transform = `scale(${pop})`;
-      hud.goalSub.textContent = state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!';
-      hud.goalScorer.textContent = goalInfoText(state);
+      // Slim banner: GOAL! and the scorer's name. The figures live in
+      // the broadcast ticker now (match.js files it) — printing them
+      // here too was the same facts twice on one frame.
+      const scorer = goalScorerText(state);
+      hud.goalSub.textContent = scorer
+        ? `${scorer} — ${state.goalScorer === 'home' ? 'COMETS' : 'WAVES'}`
+        : (state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!');
+      hud.goalScorer.textContent = '';
     } else hud.goal.style.display = 'none';
     // Restart notice.
     if (state.restartNoticeT > 0 && state.phase === 'play') {
       hud.notice.style.display = 'block';
       hud.notice.textContent = state.restartNotice;
     } else hud.notice.style.display = 'none';
-    hud.help.style.display = state.phase === 'play' ? 'block' : 'none';
+    // The controls strip belongs to play — not to the full-time panel,
+    // and not to the staged stills either.
+    hud.help.style.display = state.phase === 'play' && !state.shotMode ? 'block' : 'none';
     // Power gauge: a fixed HUD bar at the bottom centre of the screen —
     // it fills while Space charges and lingers a beat after the shot.
     // (It used to be projected over the shooter, where it read as a red
@@ -930,28 +930,33 @@ export function createRenderer3D(canvas) {
       hud.ftPoss.textContent = `Possession   ${poss}% — ${100 - poss}%`;
       hud.ftWinner.textContent = state.scoreHome > state.scoreAway ? 'COMETS WIN!' : state.scoreAway > state.scoreHome ? 'WAVES WIN!' : 'DRAW';
       // The cup run belongs to the staged full-time still: the panel
-      // grows upward to fit it, and only for that scene.
+      // grows upward to fit it, and only for that scene. The Play
+      // Again button rides below the grown panel there — at its usual
+      // 512 it would sit on the badges.
       const cup = state.shotMode === '4';
       hud.ftPanel.classList.toggle('withcup', cup);
-      hud.ftCup.style.display = cup ? 'block' : 'none';
+      hud.ftCup.style.display = cup ? 'flex' : 'none';
+      hud.ftAgain.style.top = cup ? '624px' : '';
     } else hud.ft.style.display = 'none';
   }
 
   function renderFrame(state) {
-    for (const p of state.players) syncFigure(p, state);
-    syncBall(state);
-    syncRunArrow(state);
-    syncCrowd(state);
-    paintScoreboard(board, state);
+    // The camera is placed BEFORE the figures sync: the stamina bars
+    // size themselves against the camera distance (syncFigure), so
+    // they need this frame's camera, not last frame's.
     // Staged stills get cameras of their own: the cover sits low and
-    // close in the goalmouth so the scramble fills the frame, and the
-    // tactics still hangs high over the whole pitch so the shape reads.
-    // Live play always uses the broadcast camera below.
+    // close in the goalmouth so the scramble fills the frame, the
+    // tactics still hangs high over the whole pitch so the shape reads,
+    // and the goal still parks behind the goal line, on the net, so the
+    // ball crossing it is the picture. Live play uses the broadcast
+    // camera in the else branch.
     const shotCam = state.shotMode === '1'
       ? { pos: [27, 14.5, 31], look: [54, 0.5, -1] }
       : state.shotMode === '2'
         ? { pos: [0, 96, 56], look: [0, 0, -2] }
-        : null;
+        : state.shotMode === '3'
+          ? { pos: [34, 15, 30], look: [55, 1.5, -1] }
+          : null;
     if (shotCam) {
       camera.position.set(shotCam.pos[0], shotCam.pos[1], shotCam.pos[2]);
       camera.lookAt(shotCam.look[0], shotCam.look[1], shotCam.look[2]);
@@ -972,6 +977,10 @@ export function createRenderer3D(canvas) {
       camera.position.set(camPos.x, camPos.y, camPos.z);
       camera.lookAt(tx, 0, tz - 6);
     }
+    for (const p of state.players) syncFigure(p, state);
+    syncBall(state);
+    syncCrowd(state);
+    paintScoreboard(board, state);
     renderer.render(scene, camera);
     syncHud(state);
   }
