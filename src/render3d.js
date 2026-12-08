@@ -39,15 +39,17 @@ function buildHud(stage) {
   style.textContent = `
     #hud3d { position:absolute; inset:0; pointer-events:none; font-family:Arial, sans-serif; overflow:hidden; }
     #hud3d .bug { position:absolute; left:24px; top:12px; display:flex; align-items:stretch; height:44px;
-      border:2px solid rgba(229,50,56,0.8); border-radius:22px; overflow:hidden; color:#fff;
-      background:rgba(10,20,38,0.85); box-shadow:0 2px 10px rgba(0,0,0,0.45); }
+      border:1px solid #05080e; border-radius:2px; overflow:hidden; color:#fff;
+      background:rgba(10,20,38,0.85); box-shadow:0 3px 8px rgba(0,0,0,0.55); }
     #hud3d .bug .clock { display:flex; align-items:center; padding:0 13px; background:#eef1f4;
       font-weight:900; font-size:22px; font-family:Arial, sans-serif; color:#0a1424; }
     #hud3d .bug .clock.ftime { font-size:15px; letter-spacing:1px; }
-    #hud3d .bug .chip { display:flex; align-items:center; padding:0 12px; font-weight:900; font-size:19px; letter-spacing:0.5px; }
+    #hud3d .bug .chip { display:flex; align-items:center; padding:0 12px; font-weight:900; font-size:19px; letter-spacing:0.5px;
+      border-left:1px solid rgba(0,0,0,0.4); }
     #hud3d .bug .chip.h { background:#d81f26; }
     #hud3d .bug .chip.a { background:#0a4bd6; }
-    #hud3d .bug .nums { display:flex; align-items:center; padding:0 14px; background:rgba(16,28,51,0.88); font-weight:900; font-size:24px; }
+    #hud3d .bug .nums { display:flex; align-items:center; padding:0 14px; background:rgba(16,28,51,0.88); font-weight:900; font-size:24px;
+      border-left:1px solid rgba(0,0,0,0.4); }
     #hud3d .goal { position:absolute; left:425px; top:150px; width:430px; padding:10px 0 14px; text-align:center;
       background:rgba(16,28,51,0.82); border:3px solid #ffd60a; border-radius:14px; display:none; }
     #hud3d .goal .big { font-weight:900; font-size:46px; color:#ffd60a; line-height:1.05; }
@@ -514,11 +516,23 @@ function buildStadium(scene) {
   }
   confettiGeo.setAttribute('position', new THREE.BufferAttribute(cPos, 3));
   confettiGeo.setAttribute('color', new THREE.BufferAttribute(cCol, 3));
-  const confetti = new THREE.Points(confettiGeo, new THREE.PointsMaterial({ size: 0.55, vertexColors: true, transparent: true, opacity: 0.95 }));
+  const confetti = new THREE.Points(confettiGeo, new THREE.PointsMaterial({ size: 0.8, vertexColors: true, transparent: true, opacity: 0.95 }));
   confetti.visible = false;
+  confetti.frustumCulled = false; // its flecks move; the build-time bounds would lie
   world.add(confetti);
+  // Each fleck's home column and its two hashed paces — how much of
+  // the fall it has already spent when the celebration starts, and
+  // how fast it rains. syncCrowd rewrites the positions from these
+  // every frame the confetti is in the air.
+  const confettiBase = { x: new Float32Array(240), z: new Float32Array(240), seed: new Float32Array(240), pace: new Float32Array(240) };
+  for (let k = 0; k < 240; k++) {
+    confettiBase.x[k] = cPos[k * 3];
+    confettiBase.z[k] = cPos[k * 3 + 2];
+    confettiBase.seed[k] = crowdHash(k + 4700);
+    confettiBase.pace[k] = crowdHash(k + 5300);
+  }
 
-  return { crowdBase, crowdBody, crowdHead, confetti };
+  return { crowdBase, crowdBody, crowdHead, confetti, confettiBase };
 }
 
 // Goals: white posts and a net box you can see the ball inside.
@@ -789,9 +803,13 @@ export function createRenderer3D(canvas) {
       const b = stadium.crowdBase[i];
       const inZone = (b.side > 0) === goalEast;
       let lift = Math.abs(Math.sin(t * 2.2 + crowdHash(i + 55) * 6.28)) * 0.06; // idle sway
+      // The celebration leap runs as a wave around the bowl: the
+      // phase carries the seat's own position, so the bounce rolls
+      // from seat to seat instead of the whole stand jumping as one.
+      const wob = t * 9 + crowdHash(i + 900) * 3 + b.x * 0.22 + b.z * 0.18;
       if (celebrating) lift = inZone
-        ? 0.25 + Math.abs(Math.sin(t * 9 + crowdHash(i + 900) * 6.28)) * 0.55
-        : Math.abs(Math.sin(t * 9 + crowdHash(i + 900) * 6.28)) * 0.28;
+        ? 0.25 + Math.abs(Math.sin(wob)) * 0.55
+        : Math.abs(Math.sin(wob)) * 0.28;
       dummy.position.set(b.x, b.y + lift, b.z);
       dummy.rotation.set(0, 0, 0);
       dummy.updateMatrix();
@@ -802,7 +820,23 @@ export function createRenderer3D(canvas) {
     }
     stadium.crowdBody.instanceMatrix.needsUpdate = true;
     stadium.crowdHead.instanceMatrix.needsUpdate = true;
-    if (celebrating) stadium.confetti.position.y = Math.sin(t * 2.6) * 0.35;
+    if (celebrating) {
+      // The confetti rains for the length of the celebration: each
+      // fleck falls at its own hashed pace and sways on the way
+      // down. The fall runs off the phase clock, so live play
+      // watches it pour, and a staged still (phaseT pinned) catches
+      // the same flecks mid-air in the same places every render.
+      const et = state.phaseT;
+      const pos = stadium.confetti.geometry.attributes.position;
+      const cb = stadium.confettiBase;
+      for (let k = 0; k < cb.seed.length; k++) {
+        const fall = (cb.seed[k] * 15 * 0.35 + et * (3.8 + cb.pace[k] * 3.6)) % 15;
+        pos.array[k * 3] = cb.x[k] + Math.sin(et * 2.4 + cb.pace[k] * 6.28) * 0.9;
+        pos.array[k * 3 + 1] = 17.5 - fall;
+        pos.array[k * 3 + 2] = cb.z[k];
+      }
+      pos.needsUpdate = true;
+    }
   }
   function paletteAt(i) {
     const h = crowdHash(i + 900);
@@ -951,11 +985,19 @@ export function createRenderer3D(canvas) {
     hud.clock.textContent = ft ? 'FULL TIME' : clockText(state);
     hud.clock.classList.toggle('ftime', ft); // not 'ft': that class is the overlay's own
     hud.clock.style.color = blink ? '#e53238' : '#0a1424';
-    // GOAL banner.
+    // GOAL banner: it springs in — an ease-out-back scale that
+    // overshoots a touch as it drops the last pixels home, settled
+    // by half a second, the scorer's name fading in a beat behind
+    // it. phaseT is the clock, so a staged still (phaseT pinned
+    // past the entrance) shows the banner at rest.
     if (state.phase === 'goal') {
-      const pop = Math.min(1, state.phaseT * 4);
+      const p = Math.min(1, state.phaseT / 0.45);
+      const c1 = 1.70158, c3 = c1 + 1;
+      const spring = 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
+      const dropIn = 1 - Math.pow(1 - p, 3);
       hud.goal.style.display = 'block';
-      hud.goal.style.transform = `scale(${pop})`;
+      hud.goal.style.transform = `translateY(${-(1 - dropIn) * 26}px) scale(${spring})`;
+      hud.goalSub.style.opacity = String(Math.min(1, Math.max(0, (state.phaseT - 0.18) / 0.3)));
       // Slim banner: GOAL! and the scorer's name. The figures live in
       // the broadcast ticker now (match.js files it) — printing them
       // here too was the same facts twice on one frame.

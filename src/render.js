@@ -54,19 +54,23 @@ function drawStands(ctx, state, t) {
   ctx.fillStyle = '#1a5c29';
   ctx.fillRect(PITCH.x - 10, PITCH.y - 8, PITCH.w + 20, PITCH.h + 16);
 
-  function dot(x, y, end) {
+  function dot(x, y, end, wp) {
     const h3 = crowdHash(i + 900);
     i++;
     const inZone = end === 'span' ? (goalRight ? x > midX : x < midX) : (end === (goalRight ? 'right' : 'left'));
     let r = 3.2, yy = y;
+    // The celebration bounce runs as a wave along the stand — the
+    // phase carries the seat's own coordinate (wp), so the leap rolls
+    // from seat to seat instead of the whole bank jumping in unison.
+    const wave = t * 9 + h3 * 3 + (wp || 0) * 0.05;
     if (celebrating && inZone) {
       // The scoring end: team colours, bigger dots, a real leap with
       // lift-off — unmistakably not the crowd's resting state.
-      yy -= 6 + Math.abs(Math.sin(t * 9 + h3 * 6)) * 16 * (0.5 + h3);
+      yy -= 6 + Math.abs(Math.sin(wave)) * 16 * (0.5 + h3);
       r = 4.4;
       ctx.fillStyle = h3 < 0.85 ? scorerColor : '#ffffff';
     } else {
-      if (celebrating) yy -= Math.abs(Math.sin(t * 9 + h3 * 6)) * 9 * h3;
+      if (celebrating) yy -= Math.abs(Math.sin(wave)) * 9 * h3;
       ctx.fillStyle = h3 < 0.4 ? '#e53238' : h3 < 0.75 ? '#f2f2f2' : '#2b6fe0';
     }
     ctx.beginPath(); ctx.arc(x, yy, r, 0, Math.PI * 2); ctx.fill();
@@ -79,7 +83,8 @@ function drawStands(ctx, state, t) {
     for (let k = 0; k < n; k++) {
       const jx = (crowdHash(i * 7 + 11) - 0.5) * step * 0.55;
       const jy = (crowdHash(i * 7 + 23) - 0.5) * 4;
-      dot(x0 + (k + 0.5) * step + jx, y + jy, end);
+      const dx = x0 + (k + 0.5) * step + jx;
+      dot(dx, y + jy, end, dx);
     }
   }
   function colDots(x, y0, y1, n, end) {
@@ -87,7 +92,8 @@ function drawStands(ctx, state, t) {
     for (let k = 0; k < n; k++) {
       const jy = (crowdHash(i * 7 + 11) - 0.5) * step * 0.55;
       const jx = (crowdHash(i * 7 + 23) - 0.5) * 4;
-      dot(x + jx, y0 + (k + 0.5) * step + jy, end);
+      const dy = y0 + (k + 0.5) * step + jy;
+      dot(x + jx, dy, end, dy);
     }
   }
 
@@ -139,16 +145,28 @@ function drawStands(ctx, state, t) {
   }
 
   if (celebrating) {
-    // Paper flecks scattered over the celebrating end, white and team
-    // colour, big enough to read in a shrunken still.
+    // Paper over the celebrating end, white and team colour — and it
+    // falls: every fleck rains at its own hashed pace, swaying and
+    // tumbling as it comes down. The fall runs off the phase clock
+    // (phaseT), so in live play it pours for the whole celebration,
+    // while a staged still — phaseT pinned mid-celebration — catches
+    // the same flecks mid-air in the same places on every render.
+    const et = state.phaseT;
+    const span = PITCH.h + 90;
     for (let k = 0; k < 72; k++) {
       const h1 = crowdHash(k + 3100), h2 = crowdHash(k + 3500), h3 = crowdHash(k + 3900);
-      const fx = goalRight
+      const baseX = goalRight
         ? PITCH.x + PITCH.w * 0.52 + h1 * (PITCH.w * 0.48 + 44)
         : PITCH.x - 44 + h1 * (PITCH.w * 0.48 + 44);
-      const fy = PITCH.y - 24 + h2 * (PITCH.h + 48);
+      const fall = (h2 * span * 0.35 + et * (30 + h3 * 46)) % span;
+      const fx = baseX + Math.sin(et * 2.6 + h1 * 6.28) * 7;
+      const fy = PITCH.y - 55 + fall;
+      ctx.save();
+      ctx.translate(fx, fy);
+      ctx.rotate(Math.sin(et * 3.1 + h1 * 6.28) * 0.9);
       ctx.fillStyle = h3 < 0.7 ? 'rgba(255,255,255,0.95)' : scorerColor;
-      ctx.fillRect(fx, fy, 3 + h3 * 4, 5 + h3 * 6);
+      ctx.fillRect(-(3 + h3 * 4) / 2, -(5 + h3 * 6) / 2, 3 + h3 * 4, 5 + h3 * 6);
+      ctx.restore();
     }
   }
 }
@@ -439,12 +457,14 @@ function drawBall(ctx, state) {
   ctx.beginPath(); ctx.arc(b.x + r * 0.62, by + r * 0.35, r * 0.2, 0, Math.PI * 2); ctx.fill();
 }
 
-// The broadcast bug: one rounded pill floating at the top-left, the
-// way a European TV director parks it — the clock first on a light
-// segment, then the home side's three-letter tag on red, the score on
-// translucent dark, the visitors' tag on blue, all inside a red-edged
-// pill. At the whistle the clock segment reads FULL TIME; in the last
-// minute the clock blinks red.
+// The broadcast bug: one squared-off bar floating at the top-left,
+// the way the real match graphics park it — rectangular colour blocks
+// with barely-rounded corners (2px), a thin dark keyline and a small
+// drop shadow: the clock first on a light segment, then the home
+// side's three-letter tag on red, the score on translucent dark, the
+// visitors' tag on blue, hairline rules between the blocks. At the
+// whistle the clock segment reads FULL TIME; in the last minute the
+// clock blinks red.
 function drawScoreboard(ctx, state) {
   const ft = state.phase === 'fulltime';
   const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN && !ft;
@@ -452,7 +472,7 @@ function drawScoreboard(ctx, state) {
   const x0 = 24, y0 = 12, h = 44, cy = y0 + h / 2;
   ctx.textBaseline = 'middle';
   // Segment widths are measured off the actual strings, so a two-digit
-  // score or the FULL TIME label widens the pill instead of spilling.
+  // score or the FULL TIME label widens the bar instead of spilling.
   const clockStr = ft ? 'FULL TIME' : clockText(state);
   ctx.font = ft ? '900 15px Arial, sans-serif' : '900 22px Arial, sans-serif';
   const wClock = ctx.measureText(clockStr).width + 26;
@@ -462,9 +482,12 @@ function drawScoreboard(ctx, state) {
   ctx.font = '900 24px Arial, sans-serif';
   const wNums = ctx.measureText(`${state.scoreHome} — ${state.scoreAway}`).width + 28;
   const total = wClock + wHome + wNums + wAway;
-  // Paint the segments clipped to the pill's rounded outline.
+  // The drop shadow first, then the segments clipped to the squared
+  // outline, then the keyline and the hairline rules between blocks.
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  roundRect(ctx, x0 + 3, y0 + 4, total, h, 2); ctx.fill();
   ctx.save();
-  roundRect(ctx, x0, y0, total, h, h / 2);
+  roundRect(ctx, x0, y0, total, h, 2);
   ctx.clip();
   ctx.fillStyle = '#eef1f4';
   ctx.fillRect(x0, y0, wClock, h);
@@ -474,9 +497,13 @@ function drawScoreboard(ctx, state) {
   ctx.fillRect(x0 + wClock + wHome, y0, wNums, h);
   ctx.fillStyle = TEAMS.away.color;
   ctx.fillRect(x0 + wClock + wHome + wNums, y0, wAway, h);
+  ctx.fillStyle = 'rgba(0,0,0,0.4)';
+  for (const sx of [x0 + wClock, x0 + wClock + wHome, x0 + wClock + wHome + wNums]) {
+    ctx.fillRect(sx - 0.5, y0, 1, h);
+  }
   ctx.restore();
-  ctx.strokeStyle = 'rgba(229,50,56,0.8)'; ctx.lineWidth = 2;
-  roundRect(ctx, x0, y0, total, h, h / 2); ctx.stroke();
+  ctx.strokeStyle = 'rgba(5,8,14,0.9)'; ctx.lineWidth = 2;
+  roundRect(ctx, x0, y0, total, h, 2); ctx.stroke();
   // The words.
   ctx.textAlign = 'center';
   ctx.fillStyle = blink ? '#e53238' : '#0a1424';
@@ -497,10 +524,18 @@ function drawBanners(ctx, state) {
     // figures (speed, xG, the assist) used to be printed here AND in
     // the lower-third ticker — the same facts twice on one frame. The
     // ticker (broadcast.js, filed by match.js) owns them now.
-    const pop = Math.min(1, state.phaseT * 4);
+    // The banner springs in: an ease-out-back scale overshooting
+    // slightly as it drops the last few pixels home, settled by half
+    // a second, the scorer's name fading in a beat behind it. phaseT
+    // is the clock, so a staged still (phaseT pinned past the
+    // entrance) shows the banner at rest.
+    const p = Math.min(1, state.phaseT / 0.45);
+    const c1 = 1.70158, c3 = c1 + 1;
+    const spring = 1 + c3 * Math.pow(p - 1, 3) + c1 * Math.pow(p - 1, 2);
+    const dropIn = 1 - Math.pow(1 - p, 3);
     ctx.save();
-    ctx.translate(VIEW_W / 2, 190);
-    ctx.scale(pop, pop);
+    ctx.translate(VIEW_W / 2, 190 - (1 - dropIn) * 30);
+    ctx.scale(spring, spring);
     ctx.fillStyle = 'rgba(16,28,51,0.78)';
     roundRect(ctx, -190, -44, 380, 88, 14); ctx.fill();
     ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
@@ -510,10 +545,12 @@ function drawBanners(ctx, state) {
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText('GOAL!', 0, -16);
     const scorer = goalScorerText(state);
+    ctx.globalAlpha = Math.min(1, Math.max(0, (state.phaseT - 0.18) / 0.3));
     ctx.fillStyle = '#ffffff'; ctx.font = '700 19px Arial, sans-serif';
     ctx.fillText(scorer
       ? `${scorer} — ${state.goalScorer === 'home' ? 'COMETS' : 'WAVES'}`
       : (state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!'), 0, 24);
+    ctx.globalAlpha = 1;
     ctx.restore();
   }
   if (state.restartNoticeT > 0 && state.phase === 'play') {
