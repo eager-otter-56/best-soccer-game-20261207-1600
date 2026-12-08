@@ -1,8 +1,9 @@
 // Rendering: striped pitch with every marked area, the stands and crowd,
 // players with numbers and stamina bars, the rising ball with its shadow
-// and dotted flight trail, the always-on scoreboard, and the GOAL! /
-// FULL TIME screens. Everything is drawn from state, nothing is an image.
-import { BOARD_H, GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
+// and dotted flight trail, the broadcast score bug in the corner, and
+// the GOAL! / FULL TIME screens. Everything is drawn from state,
+// nothing is an image.
+import { GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
 import { clockText, goalInfoText, possessionPct } from './match.js';
 
 const STRIPES = 12;
@@ -92,18 +93,19 @@ function drawStands(ctx, state, t) {
     ctx.fillRect(frontDir > 0 ? x + 6 : x - 8, y, 2, h);
   }
 
-  // Top stand: four steps; the stadium scoreboard board is mounted in the
-  // middle of it (drawn separately, over the centre steps), so the crowd
-  // rows flank the board on both sides.
-  const topRows = [82, 95, 108, 121];
+  // Top stand: two steps — the wider pitch leaves a shallower bank
+  // here; the stadium scoreboard board is mounted in the middle of it
+  // (drawn separately, over the centre steps), so the crowd rows flank
+  // the board on both sides.
+  const topRows = [74, 88];
   for (let r = 0; r < topRows.length; r++) hStep(PITCH.x, topRows[r], PITCH.w, STAND_SHADES[r % 2]);
   for (const y of topRows) {
     rowDots(y, PITCH.x + 10, 348, 16, 'span');
     rowDots(y, 932, PITCH.x + PITCH.w - 10, 16, 'span');
   }
 
-  // Bottom stand: six steps of crowd the full width of the pitch.
-  const botRows = [690, 702, 714, 726, 738, 750];
+  // Bottom stand: four steps of crowd the full width of the pitch.
+  const botRows = [718, 730, 742, 754];
   for (let r = 0; r < botRows.length; r++) hStep(PITCH.x, botRows[r], PITCH.w, STAND_SHADES[r % 2]);
   for (const y of botRows) rowDots(y, PITCH.x + 10, PITCH.x + PITCH.w - 10, 72, 'span');
 
@@ -140,11 +142,12 @@ function drawStands(ctx, state, t) {
 }
 
 // The stadium's own scoreboard, mounted in the middle of the top stand:
-// team names, the score and the clock, big and contrasty enough to read
-// from the board alone (the HUD bar at the very top repeats them). At the
-// whistle the clock slot shows FULL TIME instead.
+// team names, the score and the clock (the broadcast bug in the corner
+// repeats them). The wider pitch leaves a shallower top stand, so the
+// board is a touch smaller than it was. At the whistle the clock slot
+// shows FULL TIME instead.
 function drawStadiumBoard(ctx, state) {
-  const bx = 360, by = 71, bw = 560, bh = 54;
+  const bx = 412, by = 54, bw = 456, bh = 42;
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
   roundRect(ctx, bx + 3, by + 4, bw, bh, 8); ctx.fill();
   ctx.fillStyle = '#0b1526';
@@ -153,29 +156,29 @@ function drawStadiumBoard(ctx, state) {
   roundRect(ctx, bx, by, bw, bh, 8); ctx.stroke();
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#8fa8c8'; ctx.font = '700 10px Arial, sans-serif';
-  ctx.fillText('POCKET PITCH STADIUM', bx + bw / 2, by + 10);
-  const cy = by + 34;
+  ctx.fillStyle = '#8fa8c8'; ctx.font = '700 9px Arial, sans-serif';
+  ctx.fillText('POCKET PITCH STADIUM', bx + bw / 2, by + 9);
+  const cy = by + 29;
   ctx.textAlign = 'left';
   if (state.phase === 'fulltime') {
-    ctx.fillStyle = '#ffd60a'; ctx.font = '900 16px Arial, sans-serif';
-    ctx.fillText('FULL TIME', bx + 18, cy);
+    ctx.fillStyle = '#ffd60a'; ctx.font = '900 14px Arial, sans-serif';
+    ctx.fillText('FULL TIME', bx + 14, cy);
   } else {
     const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN;
     const blink = lowTime && Math.floor(state.now * 2.5) % 2 === 0;
     ctx.fillStyle = blink ? '#ff5a3c' : '#ffd60a';
-    ctx.font = '900 25px "Courier New", monospace';
-    ctx.fillText(clockText(state), bx + 18, cy);
+    ctx.font = '900 20px "Courier New", monospace';
+    ctx.fillText(clockText(state), bx + 14, cy);
   }
-  ctx.fillStyle = '#ff6b6e'; ctx.font = '900 25px Arial, sans-serif';
+  ctx.fillStyle = '#ff6b6e'; ctx.font = '900 20px Arial, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText('COMETS', 592, cy);
-  ctx.fillStyle = '#ffffff'; ctx.font = '900 31px Arial, sans-serif';
+  ctx.fillText('COMETS', 586, cy);
+  ctx.fillStyle = '#ffffff'; ctx.font = '900 26px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, 640, cy);
-  ctx.fillStyle = '#6ea8ff'; ctx.font = '900 25px Arial, sans-serif';
+  ctx.fillStyle = '#6ea8ff'; ctx.font = '900 20px Arial, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('WAVES', 688, cy);
+  ctx.fillText('WAVES', 694, cy);
 }
 
 function drawPitch(ctx) {
@@ -428,33 +431,55 @@ function drawBall(ctx, state) {
   ctx.beginPath(); ctx.arc(b.x + r * 0.62, by + r * 0.35, r * 0.2, 0, Math.PI * 2); ctx.fill();
 }
 
+// The broadcast bug: a compact score graphic pinned to the top-left
+// corner, the way a TV director parks it — a red chip for the home
+// team, the score on dark, a blue chip for the visitors, then the
+// clock in its own darker segment. At the whistle the clock segment
+// reads FULL TIME; in the last minute the clock blinks red.
 function drawScoreboard(ctx, state) {
-  const t = state.time;
-  const lowTime = MATCH_SECONDS - t <= LAST_MINUTE_WARN && state.phase !== 'fulltime';
+  const ft = state.phase === 'fulltime';
+  const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN && !ft;
   const blink = lowTime && Math.floor(state.now * 2.5) % 2 === 0;
-  ctx.fillStyle = '#101c33';
-  roundRect(ctx, 24, 10, VIEW_W - 48, BOARD_H - 16, 12); ctx.fill();
-  ctx.strokeStyle = '#3d5a80'; ctx.lineWidth = 2;
-  roundRect(ctx, 24, 10, VIEW_W - 48, BOARD_H - 16, 12); ctx.stroke();
+  const x0 = 24, y0 = 12, h = 44, cy = y0 + h / 2;
   ctx.textBaseline = 'middle';
-  // Home side.
-  ctx.textAlign = 'right';
-  ctx.fillStyle = '#ff6b6e'; ctx.font = '900 34px Arial, sans-serif';
-  ctx.fillText('COMETS', 470, 38);
-  ctx.fillStyle = '#ffffff'; ctx.font = '900 40px Arial, sans-serif';
+  // Segment widths are measured off the actual strings, so a two-digit
+  // score or the FULL TIME label widens the bug instead of spilling.
+  ctx.font = '900 19px Arial, sans-serif';
+  const wHome = ctx.measureText(TEAMS.home.name).width + 26;
+  const wAway = ctx.measureText(TEAMS.away.name).width + 26;
+  ctx.font = '900 24px Arial, sans-serif';
+  const wNums = ctx.measureText(`${state.scoreHome} — ${state.scoreAway}`).width + 28;
+  const clockStr = ft ? 'FULL TIME' : clockText(state);
+  ctx.font = ft ? '900 15px Arial, sans-serif' : '900 24px "Courier New", monospace';
+  const wClock = ctx.measureText(clockStr).width + 26;
+  const total = wHome + wNums + wAway + wClock;
+  // Paint the segments clipped to the bug's rounded outline.
+  ctx.save();
+  roundRect(ctx, x0, y0, total, h, 8);
+  ctx.clip();
+  ctx.fillStyle = '#101c33';
+  ctx.fillRect(x0, y0, total, h);
+  ctx.fillStyle = TEAMS.home.color;
+  ctx.fillRect(x0, y0, wHome, h);
+  ctx.fillStyle = TEAMS.away.color;
+  ctx.fillRect(x0 + wHome + wNums, y0, wAway, h);
+  ctx.fillStyle = 'rgba(0,0,0,0.35)';
+  ctx.fillRect(x0 + wHome + wNums + wAway, y0, wClock, h);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
+  roundRect(ctx, x0, y0, total, h, 8); ctx.stroke();
+  // The words.
+  ctx.fillStyle = '#ffffff';
+  ctx.font = '900 19px Arial, sans-serif';
   ctx.textAlign = 'center';
-  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, 640, 38);
-  ctx.textAlign = 'left';
-  ctx.fillStyle = '#6ea8ff'; ctx.font = '900 34px Arial, sans-serif';
-  ctx.fillText('WAVES', 810, 38);
-  // Clock, big and on the right; red and blinking in the last minute.
-  ctx.textAlign = 'right';
+  ctx.fillText(TEAMS.home.name, x0 + wHome / 2, cy + 1);
+  ctx.fillText(TEAMS.away.name, x0 + wHome + wNums + wAway / 2, cy + 1);
+  ctx.font = '900 24px Arial, sans-serif';
+  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, x0 + wHome + wNums / 2, cy + 1);
   ctx.fillStyle = blink ? '#ff5a3c' : '#ffd60a';
-  ctx.font = '900 38px "Courier New", monospace';
-  ctx.fillText(clockText(state), 1232, 38);
-  ctx.fillStyle = '#9db4d8'; ctx.font = '700 15px Arial, sans-serif';
+  ctx.font = ft ? '900 15px Arial, sans-serif' : '900 24px "Courier New", monospace';
+  ctx.fillText(clockStr, x0 + wHome + wNums + wAway + wClock / 2, cy + 1);
   ctx.textAlign = 'left';
-  ctx.fillText('3-MIN CUP', 48, 38);
 }
 
 function drawBanners(ctx, state) {

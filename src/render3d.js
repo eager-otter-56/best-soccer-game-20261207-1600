@@ -36,13 +36,17 @@ function buildHud(stage) {
   const style = document.createElement('style');
   style.textContent = `
     #hud3d { position:absolute; inset:0; pointer-events:none; font-family:Arial, sans-serif; overflow:hidden; }
-    #hud3d .bar { position:absolute; left:24px; top:10px; width:1232px; height:56px; background:#101c33;
-      border:2px solid #3d5a80; border-radius:12px; color:#fff; }
-    #hud3d .bar .cup { position:absolute; left:24px; top:0; line-height:56px; font-weight:700; font-size:15px; color:#9db4d8; }
-    #hud3d .bar .score { position:absolute; left:0; top:0; width:100%; text-align:center; line-height:56px; font-weight:900; font-size:34px; }
-    #hud3d .bar .score .h { color:#ff6b6e; } #hud3d .bar .score .a { color:#6ea8ff; }
-    #hud3d .bar .clock { position:absolute; right:24px; top:0; line-height:56px; font-weight:900; font-size:38px;
+    #hud3d .bug { position:absolute; left:24px; top:12px; display:flex; align-items:stretch; height:44px;
+      border:2px solid rgba(255,255,255,0.28); border-radius:8px; overflow:hidden; color:#fff;
+      box-shadow:0 2px 10px rgba(0,0,0,0.45); }
+    #hud3d .bug .chip { display:flex; align-items:center; padding:0 13px; font-weight:900; font-size:19px; letter-spacing:0.5px; }
+    #hud3d .bug .chip.h { background:#d81f26; }
+    #hud3d .bug .chip.a { background:#0a4bd6; }
+    #hud3d .bug .nums { display:flex; align-items:center; padding:0 14px; background:#101c33; font-weight:900; font-size:24px; }
+    #hud3d .bug .clock { display:flex; align-items:center; padding:0 13px; background:#0a1424;
+      border-left:1px solid rgba(255,255,255,0.18); font-weight:900; font-size:24px;
       font-family:"Courier New", monospace; color:#ffd60a; }
+    #hud3d .bug .clock.ftime { font-family:Arial, sans-serif; font-size:15px; letter-spacing:1px; }
     #hud3d .goal { position:absolute; left:425px; top:150px; width:430px; padding:10px 0 14px; text-align:center;
       background:rgba(16,28,51,0.82); border:3px solid #ffd60a; border-radius:14px; display:none; }
     #hud3d .goal .big { font-weight:900; font-size:46px; color:#ffd60a; line-height:1.05; }
@@ -77,9 +81,7 @@ function buildHud(stage) {
   const hud = document.createElement('div');
   hud.id = 'hud3d';
   hud.innerHTML = `
-    <div class="bar"><span class="cup">3-MIN CUP</span>
-      <span class="score"><span class="h">COMETS</span> <span class="nums">0 — 0</span> <span class="a">WAVES</span></span>
-      <span class="clock">00:00</span></div>
+    <div class="bug"><span class="chip h">COMETS</span><span class="nums">0 — 0</span><span class="chip a">WAVES</span><span class="clock">00:00</span></div>
     <div class="goal"><div class="big">GOAL!</div><div class="sub"></div><div class="scorer"></div></div>
     <div class="notice"></div>
     <div class="help">WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player</div>
@@ -326,7 +328,7 @@ function buildStadium(scene) {
   const concrete2 = new THREE.MeshStandardMaterial({ color: '#131e2d', roughness: 1 });
 
   // Ground: apron turf around the pitch, then the dark bowl floor.
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(150, 96), new THREE.MeshStandardMaterial({ color: '#1a5c29', roughness: 1 }));
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(150, 110), new THREE.MeshStandardMaterial({ color: '#1a5c29', roughness: 1 }));
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = -0.03;
   apron.receiveShadow = true;
@@ -364,8 +366,8 @@ function buildStadium(scene) {
       else crowdCol(-34, 34, cx + flip * off, y + 0.55, 50);
     }
   }
-  stand(0, -27, true, 6, -1); // north, behind the scoreboard side
-  stand(0, 27, true, 6, 1); // south, under the camera
+  stand(0, -30.2, true, 6, -1); // north, behind the scoreboard side
+  stand(0, 30.2, true, 6, 1); // south, under the camera
   stand(-55.2, 0, false, 4, -1); // west, behind the home goal
   stand(55.2, 0, false, 4, 1); // east
 
@@ -396,8 +398,8 @@ function buildStadium(scene) {
     world.add(m);
   }
   for (let k = 0; k < 7; k++) {
-    adBoard(-48 + k * 16, -30.4, 0, k);
-    adBoard(-48 + k * 16, 30.4, Math.PI, k + 2);
+    adBoard(-48 + k * 16, -33.6, 0, k);
+    adBoard(-48 + k * 16, 33.6, Math.PI, k + 2);
   }
   for (let k = 0; k < 4; k++) {
     adBoard(-58.9, -24 + k * 16, Math.PI / 2, k + 1);
@@ -500,7 +502,7 @@ function buildScoreboard() {
     pole.position.set(px, -6, 0);
     group.add(pole);
   }
-  group.position.set(0, 13.5, -46);
+  group.position.set(0, 13.5, -49);
   return { group, canvas, tex, lastKey: '' };
 }
 
@@ -886,9 +888,13 @@ export function createRenderer3D(canvas) {
 
   function syncHud(state) {
     hud.nums.textContent = `${state.scoreHome} — ${state.scoreAway}`;
-    const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN && state.phase !== 'fulltime';
+    // The bug's clock segment: the running clock (blinking red in the
+    // last minute), and FULL TIME once the whistle has gone.
+    const ft = state.phase === 'fulltime';
+    const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN && !ft;
     const blink = lowTime && Math.floor(state.now * 2.5) % 2 === 0;
-    hud.clock.textContent = clockText(state);
+    hud.clock.textContent = ft ? 'FULL TIME' : clockText(state);
+    hud.clock.classList.toggle('ftime', ft); // not 'ft': that class is the overlay's own
     hud.clock.style.color = blink ? '#ff5a3c' : '#ffd60a';
     // GOAL banner.
     if (state.phase === 'goal') {
