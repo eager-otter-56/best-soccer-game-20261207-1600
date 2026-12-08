@@ -8,7 +8,7 @@
 // screen in 2D) points down -z, so the broadcast camera sitting south of
 // the pitch sees the game the same way round as the 2D view.
 import { GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
-import { clockText, goalScorerText, possessionPct } from './match.js';
+import { clockText, goalLogText, goalScorerText, possessionPct } from './match.js';
 import { shotAimY } from './ball.js';
 
 const S = 10; // game pixels per world unit
@@ -64,12 +64,18 @@ function buildHud(stage) {
       border-radius:10px; overflow:hidden; }
     #hud3d .gauge i { display:block; height:100%; background:#ffd60a; }
     #hud3d .ft { position:absolute; inset:0; background:rgba(8,14,28,0.72); display:none; }
-    #hud3d .ft .panel { position:absolute; left:340px; top:170px; width:600px; height:440px; background:#101c33;
+    #hud3d .ft .panel { position:absolute; left:340px; top:150px; width:600px; height:480px; background:#101c33;
       border:3px solid #ffd60a; border-radius:20px; text-align:center; color:#fff; }
-    #hud3d .ft .title { margin-top:22px; font-weight:900; font-size:54px; color:#ffd60a; }
-    #hud3d .ft .score { margin-top:16px; font-weight:900; font-size:58px; }
-    #hud3d .ft .stat { margin-top:20px; font-weight:700; font-size:27px; color:#cfe0f5; }
-    #hud3d .ft .winner { margin-top:22px; font-weight:900; font-size:32px; color:#ffd60a; }
+    #hud3d .ft .title { margin-top:20px; font-weight:900; font-size:50px; color:#ffd60a; }
+    #hud3d .ft .score { margin-top:12px; font-weight:900; font-size:56px; }
+    #hud3d .ft .stat { margin-top:16px; font-weight:700; font-size:25px; color:#cfe0f5; }
+    #hud3d .ft .winner { margin:18px 60px 0; padding:9px 0; border-radius:10px; font-weight:900; font-size:28px; color:#fff; background:#54677f; }
+    #hud3d .ft .scorers { margin:14px 44px 0; font-weight:700; font-size:16.5px; line-height:1.45; color:#ffe9a8; }
+    #hud3d .ft .possbar { margin:16px auto 0; width:400px; }
+    #hud3d .ft .possbar .lab { font-weight:700; font-size:12px; letter-spacing:2px; color:#9db4d8; margin-bottom:5px; }
+    #hud3d .ft .possbar .track { display:flex; height:17px; border-radius:5px; overflow:hidden; }
+    #hud3d .ft .possbar .ph { background:#e53238; color:#fff; font-weight:900; font-size:12.5px; line-height:17px; text-align:left; padding-left:7px; box-sizing:border-box; }
+    #hud3d .ft .possbar .pa { background:#2b6fe0; color:#fff; font-weight:900; font-size:12.5px; line-height:17px; text-align:right; padding-right:7px; box-sizing:border-box; }
     #hud3d .ft .cuprun { margin-top:14px; display:none; align-items:center; justify-content:center; gap:12px; }
     #hud3d .ft .cuprun .bdg { width:76px; height:76px; border-radius:50%; border:3px solid #ffd60a;
       background:rgba(255,214,10,0.16); display:flex; flex-direction:column; align-items:center; justify-content:center; }
@@ -79,8 +85,8 @@ function buildHud(stage) {
     #hud3d .ft .cuprun .bdg.fin .rl { color:#101c33; }
     #hud3d .ft .cuprun .bdg.fin .rs { color:#101c33; }
     #hud3d .ft .cuprun .arr { font-weight:900; font-size:24px; color:#ffd60a; }
-    #hud3d .ft .panel.withcup { top:118px; height:492px; }
-    #hud3d .ft .panel.withcup .winner { margin-top:12px; }
+    #hud3d .ft .panel.withcup { top:100px; height:600px; }
+    #hud3d .ft .panel.withcup .winner { margin-top:14px; }
     #hud3d .ft .again { position:absolute; left:520px; top:512px; width:240px; height:56px; line-height:56px;
       background:#e53238; border-radius:12px; font-weight:900; font-size:26px; color:#fff; text-align:center; }
   `;
@@ -94,7 +100,9 @@ function buildHud(stage) {
     <div class="help">WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player</div>
     <div class="gauge"><div class="lab">POWER</div><div class="track"><i></i></div></div>
     <div class="ft"><div class="panel"><div class="title">FULL TIME</div><div class="score"></div>
-      <div class="stat shots"></div><div class="stat poss"></div><div class="winner"></div>
+      <div class="winner"></div><div class="scorers"></div>
+      <div class="possbar"><div class="lab">POSSESSION</div><div class="track"><div class="ph"></div><div class="pa"></div></div></div>
+      <div class="stat shots"></div>
       <div class="cuprun"><div class="bdg"><span class="rl">QF</span><span class="rs">2-0</span></div><div class="arr">›</div><div class="bdg"><span class="rl">SF</span><span class="rs">3-1</span></div><div class="arr">›</div><div class="bdg fin"><span class="rl">FINAL</span><span class="rs">3-2</span></div></div></div>
       <div class="again">PLAY AGAIN&nbsp; (R)</div></div>`;
   stage.appendChild(hud);
@@ -114,7 +122,9 @@ function buildHud(stage) {
     ftCup: hud.querySelector('.ft .cuprun'),
     ftScore: hud.querySelector('.ft .score'),
     ftShots: hud.querySelector('.ft .shots'),
-    ftPoss: hud.querySelector('.ft .poss'),
+    ftScorers: hud.querySelector('.ft .scorers'),
+    ftPossH: hud.querySelector('.ft .possbar .ph'),
+    ftPossA: hud.querySelector('.ft .possbar .pa'),
     ftWinner: hud.querySelector('.ft .winner'),
     ftAgain: hud.querySelector('.ft .again'),
   };
@@ -336,7 +346,8 @@ function buildStadium(scene) {
   const concrete2 = new THREE.MeshStandardMaterial({ color: '#131e2d', roughness: 1 });
 
   // Ground: apron turf around the pitch, then the dark bowl floor.
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(150, 110), new THREE.MeshStandardMaterial({ color: '#1a5c29', roughness: 1 }));
+  // The apron grew with the v3.8 pitch so the stands still sit on it.
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(178, 130), new THREE.MeshStandardMaterial({ color: '#1a5c29', roughness: 1 }));
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = -0.03;
   apron.receiveShadow = true;
@@ -363,21 +374,24 @@ function buildStadium(scene) {
     }
   }
   // One stand: concrete steps rising away from the pitch, crowd on top.
+  // The anchor lines sit just outside the pitch edges — 37.5 and 61.2
+  // world units are the v3.8 pitch's half-depth and half-width — so
+  // the bowl follows the grass when the pitch grows.
   function stand(cx, cz, alongX, rows, flip) {
     for (let r = 0; r < rows; r++) {
       const off = 4.2 + r * 3.1;
       const y = 0.9 + r * 1.25;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 128 : 3.4, 1.1 + r * 1.25, alongX ? 3.4 : 88), r % 2 ? concrete : concrete2);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 138 : 3.4, 1.1 + r * 1.25, alongX ? 3.4 : 96), r % 2 ? concrete : concrete2);
       step.position.set(alongX ? cx : cx + flip * off, (1.1 + r * 1.25) / 2 - 0.05, alongX ? cz + flip * off : cz);
       world.add(step);
-      if (alongX) crowdRow(-62, 62, cz + flip * off, y + 0.55, 92);
-      else crowdCol(-41, 41, cx + flip * off, y + 0.55, 58);
+      if (alongX) crowdRow(-66, 66, cz + flip * off, y + 0.55, 98);
+      else crowdCol(-43, 43, cx + flip * off, y + 0.55, 62);
     }
   }
-  stand(0, -33.5, true, 6, -1); // north, behind the scoreboard side
-  stand(0, 33.5, true, 6, 1); // south, under the camera
-  stand(-55.2, 0, false, 4, -1); // west, behind the home goal
-  stand(55.2, 0, false, 4, 1); // east
+  stand(0, -37.5, true, 6, -1); // north, behind the scoreboard side
+  stand(0, 37.5, true, 6, 1); // south, under the camera
+  stand(-61.2, 0, false, 4, -1); // west, behind the home goal
+  stand(61.2, 0, false, 4, 1); // east
 
   const bodyGeo = new THREE.BoxGeometry(0.66, 0.9, 0.5);
   const headGeo = new THREE.SphereGeometry(0.19, 6, 5);
@@ -406,19 +420,19 @@ function buildStadium(scene) {
     world.add(m);
   }
   for (let k = 0; k < 7; k++) {
-    adBoard(-48 + k * 16, -37.2, 0, k);
-    adBoard(-48 + k * 16, 37.2, Math.PI, k + 2);
+    adBoard(-51 + k * 17, -40.7, 0, k);
+    adBoard(-51 + k * 17, 40.7, Math.PI, k + 2);
   }
   for (let k = 0; k < 5; k++) {
-    adBoard(-58.9, -32 + k * 16, Math.PI / 2, k + 1);
-    adBoard(58.9, -32 + k * 16, -Math.PI / 2, k + 3);
+    adBoard(-64.7, -33 + k * 16.5, Math.PI / 2, k + 1);
+    adBoard(64.7, -33 + k * 16.5, -Math.PI / 2, k + 3);
   }
 
   // Floodlight towers at the four corners: a pole, a lamp head of
   // emissive panels, and a faint volumetric cone aimed at the pitch.
   const poleMat = new THREE.MeshStandardMaterial({ color: '#39465a', roughness: 0.9 });
   const lampMat = new THREE.MeshBasicMaterial({ color: '#fff6d8' });
-  for (const [fx, fz] of [[-72, -45], [72, -45], [-72, 45], [72, 45]]) {
+  for (const [fx, fz] of [[-80, -52], [80, -52], [-80, 52], [80, 52]]) {
     const tower = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 25, 8), poleMat);
     pole.position.y = 12.5;
@@ -442,9 +456,9 @@ function buildStadium(scene) {
   const cCol = new Float32Array(240 * 3);
   const tmp = new THREE.Color();
   for (let k = 0; k < 240; k++) {
-    cPos[k * 3] = (crowdHash(k + 3100) - 0.5) * 130;
+    cPos[k * 3] = (crowdHash(k + 3100) - 0.5) * 145;
     cPos[k * 3 + 1] = 3 + crowdHash(k + 3500) * 14;
-    cPos[k * 3 + 2] = (crowdHash(k + 3900) - 0.5) * 70;
+    cPos[k * 3 + 2] = (crowdHash(k + 3900) - 0.5) * 82;
     tmp.set(crowdHash(k + 4200) < 0.7 ? '#ffffff' : '#ffd60a');
     cCol[k * 3] = tmp.r; cCol[k * 3 + 1] = tmp.g; cCol[k * 3 + 2] = tmp.b;
   }
@@ -510,7 +524,7 @@ function buildScoreboard() {
     pole.position.set(px, -6, 0);
     group.add(pole);
   }
-  group.position.set(0, 13.5, -49);
+  group.position.set(0, 13.5, -53);
   return { group, canvas, tex, lastKey: '' };
 }
 
@@ -927,8 +941,19 @@ export function createRenderer3D(canvas) {
       hud.ftScore.textContent = `${TEAMS.home.name} ${state.scoreHome} — ${state.scoreAway} ${TEAMS.away.name}`;
       const poss = possessionPct(state);
       hud.ftShots.textContent = `Shots   ${state.stats.shotsHome} — ${state.stats.shotsAway}`;
-      hud.ftPoss.textContent = `Possession   ${poss}% — ${100 - poss}%`;
-      hud.ftWinner.textContent = state.scoreHome > state.scoreAway ? 'COMETS WIN!' : state.scoreAway > state.scoreHome ? 'WAVES WIN!' : 'DRAW';
+      // The winner banner wears the winner's colour (a draw keeps
+      // the slate), and the scorer list under it is the match's own
+      // goal log, formatted by match.js so this panel and the 2D
+      // one print the identical line.
+      const homeWon = state.scoreHome > state.scoreAway;
+      const awayWon = state.scoreAway > state.scoreHome;
+      hud.ftWinner.textContent = homeWon ? 'COMETS WIN!' : awayWon ? 'WAVES WIN!' : 'A DRAW';
+      hud.ftWinner.style.background = homeWon ? TEAMS.home.color : awayWon ? TEAMS.away.color : '#54677f';
+      hud.ftScorers.textContent = goalLogText(state);
+      hud.ftPossH.style.width = `${poss}%`;
+      hud.ftPossA.style.width = `${100 - poss}%`;
+      hud.ftPossH.textContent = `${poss}%`;
+      hud.ftPossA.textContent = `${100 - poss}%`;
       // The cup run belongs to the staged full-time still: the panel
       // grows upward to fit it, and only for that scene. The Play
       // Again button rides below the grown panel there — at its usual
@@ -936,7 +961,7 @@ export function createRenderer3D(canvas) {
       const cup = state.shotMode === '4';
       hud.ftPanel.classList.toggle('withcup', cup);
       hud.ftCup.style.display = cup ? 'flex' : 'none';
-      hud.ftAgain.style.top = cup ? '624px' : '';
+      hud.ftAgain.style.top = cup ? '672px' : '';
     } else hud.ft.style.display = 'none';
   }
 
@@ -951,11 +976,11 @@ export function createRenderer3D(canvas) {
     // ball crossing it is the picture. Live play uses the broadcast
     // camera in the else branch.
     const shotCam = state.shotMode === '1'
-      ? { pos: [27, 14.5, 31], look: [54, 0.5, -1] }
+      ? { pos: [33, 14.5, 31], look: [60, 0.5, -1] }
       : state.shotMode === '2'
-        ? { pos: [0, 96, 56], look: [0, 0, -2] }
+        ? { pos: [0, 104, 60], look: [0, 0, -2] }
         : state.shotMode === '3'
-          ? { pos: [34, 15, 30], look: [55, 1.5, -1] }
+          ? { pos: [40, 15, 30], look: [61, 1.5, -1] }
           : null;
     if (shotCam) {
       camera.position.set(shotCam.pos[0], shotCam.pos[1], shotCam.pos[2]);
@@ -968,8 +993,8 @@ export function createRenderer3D(canvas) {
       const bx = wx(state.ball.x), bz = wz(state.ball.y);
       const tx = Math.max(-14, Math.min(14, bx * 0.38));
       const tz = Math.max(-6, Math.min(6, bz * 0.35));
-      const zoom = 1 - 0.13 * Math.min(1, Math.abs(bx) / 55);
-      const targetPos = { x: tx, y: 59 * zoom, z: tz - 6 + 79 * zoom };
+      const zoom = 1 - 0.13 * Math.min(1, Math.abs(bx) / 61);
+      const targetPos = { x: tx, y: 64 * zoom, z: tz - 6 + 85 * zoom };
       if (!camPos) camPos = { ...targetPos };
       camPos.x += (targetPos.x - camPos.x) * 0.06;
       camPos.y += (targetPos.y - camPos.y) * 0.06;

@@ -8,7 +8,12 @@ export const VIEW_H = 800;
 // where it was. The clock and score ride in a compact broadcast bug in
 // the top-left corner (drawn by both renderers), not a bar across the
 // top, so the stands wrap the pitch on all four sides.
-export const PITCH = { x: 88, y: 72, w: 1104, h: 660 };
+// v3.8: the pitch grows again — +10.5% wide, +12.1% deep — and the
+// stands give up the room: 30px banks on every side of the 1280x800
+// stage, the goals' depth reaching exactly to the stage edges. Every
+// layout in the game is pitch-relative (shots.js remaps its authored
+// scenes onto whatever PITCH says), so this one line is the change.
+export const PITCH = { x: 30, y: 30, w: 1220, h: 740 };
 export const GOAL_W = 150; // goal-mouth height along the goal line
 export const GOAL_DEPTH = 30;
 export const GOAL_Y0 = PITCH.y + PITCH.h / 2 - GOAL_W / 2;

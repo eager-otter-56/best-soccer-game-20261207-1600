@@ -12,9 +12,19 @@
 // are per-scene curves of different lengths and shapes, like the real
 // per-second possession samples they imitate.
 
-import { GOAL_CY, MATCH_SECONDS, PITCH } from './config.js';
+import { GOAL_CY, MATCH_SECONDS, PITCH, PLAYER_NAMES } from './config.js';
 import { createPlayers, formationSpot, setControlled } from './players.js';
 import { fileGoalTicker } from './match.js';
+
+// The scenes below were laid out in stage coordinates against the
+// pre-v3.8 pitch (88,72 / 1104x660). SX/SY remap every authored point
+// onto whatever PITCH currently says, so growing the pitch carries
+// every actor, ball and trail point with it — the compositions are
+// pitch-relative even though the numbers were written absolute.
+const OLD = { x: 88, y: 72, w: 1104, h: 660 };
+const SX = (x) => PITCH.x + ((x - OLD.x) / OLD.w) * PITCH.w;
+const SY = (y) => PITCH.y + ((y - OLD.y) / OLD.h) * PITCH.h;
+const pt = (x, y) => [SX(x), SY(y)];
 
 function createBall() {
   return {
@@ -93,6 +103,7 @@ export function applyShot(state, n) {
   state.stats = { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 };
   state.lastPass = null; state.lastShot = null;
   state.goalScorer = null; state.goalInfo = null;
+  state.goalLog = [];
   state.ticker = null;
   state.momentum = [];
 
@@ -106,31 +117,31 @@ export function applyShot(state, n) {
     state.stats = { shotsHome: 9, shotsAway: 8, possHome: 96, possAway: 84 };
     seedMomentum(state, 3, 56, 1, 0.5);
     poseKickoff(state, 0.68, null);
-    place(state, 'away', 'GK', 0, 1158, 428, Math.PI, 'dive');
-    place(state, 'away', 'DF', 0, 1096, 372, Math.PI, 'slide');
-    place(state, 'away', 'DF', 1, 1124, 500, Math.PI, null);
-    place(state, 'away', 'MF', 0, 1010, 330, Math.PI, null);
-    place(state, 'away', 'MF', 1, 960, 470, Math.PI, null);
-    place(state, 'away', 'FW', 0, 880, 402, Math.PI, null);
-    place(state, 'home', 'DF', 0, 300, 300, 0, null);
-    place(state, 'home', 'DF', 1, 330, 520, 0, null);
-    place(state, 'home', 'DF', 2, 420, 402, 0, null);
-    place(state, 'home', 'MF', 0, 760, 300, 0, null);
-    place(state, 'home', 'MF', 1, 830, 520, 0, null);
-    const taker = place(state, 'home', 'FW', 0, 1082, 396, 0, null);
-    place(state, 'home', 'FW', 1, 1128, 478, 0, 'lunge');
-    place(state, 'home', 'GK', 0, 122, 402, 0, null);
+    place(state, 'away', 'GK', 0, ...pt(1158, 428), Math.PI, 'dive');
+    place(state, 'away', 'DF', 0, ...pt(1096, 372), Math.PI, 'slide');
+    place(state, 'away', 'DF', 1, ...pt(1124, 500), Math.PI, null);
+    place(state, 'away', 'MF', 0, ...pt(1010, 330), Math.PI, null);
+    place(state, 'away', 'MF', 1, ...pt(960, 470), Math.PI, null);
+    place(state, 'away', 'FW', 0, ...pt(880, 402), Math.PI, null);
+    place(state, 'home', 'DF', 0, ...pt(300, 300), 0, null);
+    place(state, 'home', 'DF', 1, ...pt(330, 520), 0, null);
+    place(state, 'home', 'DF', 2, ...pt(420, 402), 0, null);
+    place(state, 'home', 'MF', 0, ...pt(760, 300), 0, null);
+    place(state, 'home', 'MF', 1, ...pt(830, 520), 0, null);
+    const taker = place(state, 'home', 'FW', 0, ...pt(1082, 396), 0, null);
+    place(state, 'home', 'FW', 1, ...pt(1128, 478), 0, 'lunge');
+    place(state, 'home', 'GK', 0, ...pt(122, 402), 0, null);
     setControlled(state, taker);
     // The ball a stride off the line, low and rising slightly, with
     // the flight trail the game itself would have laid behind it.
     const b = state.ball;
     b.owner = null;
-    b.x = 1154; b.y = 426; b.z = 10;
+    b.x = SX(1154); b.y = SY(426); b.z = 10;
     b.vx = 620; b.vy = 62; b.vz = 40;
     b.lastTouch = 'home';
     b.trail = [
-      { x: 1092, y: 399, z: 2 }, { x: 1112, y: 408, z: 5 },
-      { x: 1132, y: 417, z: 8 }, { x: 1154, y: 426, z: 10 },
+      { x: SX(1092), y: SY(399), z: 2 }, { x: SX(1112), y: SY(408), z: 5 },
+      { x: SX(1132), y: SY(417), z: 8 }, { x: SX(1154), y: SY(426), z: 10 },
     ];
     fileShot(state, taker, 640, 0.62, state.players.filter((p) => p.team === 'home' && p.role === 'MF')[1]);
   } else if (n === 2) {
@@ -145,29 +156,29 @@ export function applyShot(state, n) {
     state.stats = { shotsHome: 1, shotsAway: 1, possHome: 25, possAway: 22 };
     seedMomentum(state, 1, 47, 0.25, 0); // an even start: nearly flat
     poseKickoff(state, 0.55, null);
-    const passer = place(state, 'home', 'MF', 1, 672, 326, 0.1, null);
-    const runner = place(state, 'home', 'FW', 0, 1006, 292, 0.05, null);
-    place(state, 'home', 'MF', 0, 520, 470, 0, null);
-    place(state, 'home', 'DF', 0, 250, 250, 0, null);
-    place(state, 'home', 'DF', 1, 280, 402, 0, null);
-    place(state, 'home', 'DF', 2, 250, 560, 0, null);
-    place(state, 'home', 'GK', 0, 122, 402, 0, null);
-    place(state, 'away', 'MF', 0, 838, 330, Math.PI - 0.5, null); // pressing the lane
-    place(state, 'away', 'MF', 1, 880, 500, Math.PI, null);
-    place(state, 'away', 'DF', 0, 1050, 250, Math.PI, null);
-    place(state, 'away', 'DF', 1, 1085, 380, Math.PI, null);
-    place(state, 'away', 'DF', 2, 1050, 540, Math.PI, null);
-    place(state, 'away', 'FW', 0, 760, 560, Math.PI, null);
-    place(state, 'away', 'GK', 0, 1158, 402, Math.PI, null);
+    const passer = place(state, 'home', 'MF', 1, ...pt(672, 326), 0.1, null);
+    const runner = place(state, 'home', 'FW', 0, ...pt(1006, 292), 0.05, null);
+    place(state, 'home', 'MF', 0, ...pt(520, 470), 0, null);
+    place(state, 'home', 'DF', 0, ...pt(250, 250), 0, null);
+    place(state, 'home', 'DF', 1, ...pt(280, 402), 0, null);
+    place(state, 'home', 'DF', 2, ...pt(250, 560), 0, null);
+    place(state, 'home', 'GK', 0, ...pt(122, 402), 0, null);
+    place(state, 'away', 'MF', 0, ...pt(838, 330), Math.PI - 0.5, null); // pressing the lane
+    place(state, 'away', 'MF', 1, ...pt(880, 500), Math.PI, null);
+    place(state, 'away', 'DF', 0, ...pt(1050, 250), Math.PI, null);
+    place(state, 'away', 'DF', 1, ...pt(1085, 380), Math.PI, null);
+    place(state, 'away', 'DF', 2, ...pt(1050, 540), Math.PI, null);
+    place(state, 'away', 'FW', 0, ...pt(760, 560), Math.PI, null);
+    place(state, 'away', 'GK', 0, ...pt(1158, 402), Math.PI, null);
     setControlled(state, runner);
     // The pass itself: struck a blink ago, halfway to the runner's
     // lead point, target line lit the way the game lights it.
     const b = state.ball;
     b.owner = null;
-    b.x = 742; b.y = 316; b.z = 4;
+    b.x = SX(742); b.y = SY(316); b.z = 4;
     b.vx = 430; b.vy = -44; b.vz = 60;
     b.lastTouch = 'home';
-    b.targetLine = { x1: passer.x, y1: passer.y, x2: 918, y2: 298 };
+    b.targetLine = { x1: passer.x, y1: passer.y, x2: SX(918), y2: SY(298) };
     b.targetLineT = 0.45;
     state.lastPass = { from: passer, to: runner, team: 'home', at: state.now };
   } else if (n === 3) {
@@ -183,19 +194,19 @@ export function applyShot(state, n) {
     state.stats = { shotsHome: 11, shotsAway: 7, possHome: 94, possAway: 78 };
     seedMomentum(state, 7, 56, 1, 0.55);
     poseKickoff(state, 0.66, null);
-    const scorer = place(state, 'home', 'FW', 0, 1010, 380, 0, null);
-    const assist = place(state, 'home', 'MF', 1, 830, 470, 0.5, null);
-    place(state, 'home', 'MF', 0, 760, 300, 0, null);
-    place(state, 'home', 'DF', 0, 300, 300, 0, null);
-    place(state, 'home', 'DF', 1, 330, 520, 0, null);
-    place(state, 'home', 'DF', 2, 420, 402, 0, null);
-    place(state, 'home', 'GK', 0, 122, 402, 0, null);
-    place(state, 'away', 'GK', 0, 1172, 452, Math.PI, 'dive');
-    place(state, 'away', 'DF', 0, 1080, 330, Math.PI, null);
-    place(state, 'away', 'DF', 1, 1060, 500, Math.PI, null);
-    place(state, 'away', 'MF', 0, 950, 350, Math.PI, null);
-    place(state, 'away', 'MF', 1, 920, 520, Math.PI, null);
-    place(state, 'away', 'FW', 0, 700, 402, Math.PI, null);
+    const scorer = place(state, 'home', 'FW', 0, ...pt(1010, 380), 0, null);
+    const assist = place(state, 'home', 'MF', 1, ...pt(830, 470), 0.5, null);
+    place(state, 'home', 'MF', 0, ...pt(760, 300), 0, null);
+    place(state, 'home', 'DF', 0, ...pt(300, 300), 0, null);
+    place(state, 'home', 'DF', 1, ...pt(330, 520), 0, null);
+    place(state, 'home', 'DF', 2, ...pt(420, 402), 0, null);
+    place(state, 'home', 'GK', 0, ...pt(122, 402), 0, null);
+    place(state, 'away', 'GK', 0, ...pt(1172, 452), Math.PI, 'dive');
+    place(state, 'away', 'DF', 0, ...pt(1080, 330), Math.PI, null);
+    place(state, 'away', 'DF', 1, ...pt(1060, 500), Math.PI, null);
+    place(state, 'away', 'MF', 0, ...pt(950, 350), Math.PI, null);
+    place(state, 'away', 'MF', 1, ...pt(920, 520), Math.PI, null);
+    place(state, 'away', 'FW', 0, ...pt(700, 402), Math.PI, null);
     setControlled(state, scorer);
     state.goalScorer = 'home';
     fileShot(state, scorer, 335, 0.41, assist);
@@ -210,8 +221,8 @@ export function applyShot(state, n) {
     b.vx = 0; b.vy = 0; b.vz = 0;
     b.lastTouch = 'home';
     b.trail = [
-      { x: 1030, y: 384, z: 3 }, { x: 1090, y: 386, z: 6 },
-      { x: 1150, y: 388, z: 8 }, { x: PITCH.x + PITCH.w + 26, y: GOAL_CY - 12, z: 8 },
+      { x: SX(1030), y: SY(384), z: 3 }, { x: SX(1090), y: SY(386), z: 6 },
+      { x: SX(1150), y: SY(388), z: 8 }, { x: PITCH.x + PITCH.w + 26, y: GOAL_CY - 12, z: 8 },
     ];
     fileGoalTicker(state); // the game's own ticker text for this goal
     state.ticker.until = 1e9; // the still holds the frame
@@ -224,6 +235,13 @@ export function applyShot(state, n) {
     state.phase = 'fulltime'; state.phaseT = 1;
     state.time = MATCH_SECONDS; state.scoreHome = 3; state.scoreAway = 2;
     state.stats = { shotsHome: 12, shotsAway: 9, possHome: 94, possAway: 86 };
+    // The scorer log the full-time panel reads: five goals that add
+    // up to 3-2, the last of them the 2:52 winner shot 3 celebrates.
+    const log = (team, num, time) => ({ team, num, name: PLAYER_NAMES[team][num], time });
+    state.goalLog = [
+      log('home', 7, 52), log('away', 7, 72), log('home', 5, 107),
+      log('away', 6, 140), log('home', 7, 172),
+    ];
     seedMomentum(state, 5, 56, 1, 0.45);
     poseKickoff(state, 0.5, null);
   }
