@@ -8,7 +8,7 @@ export const VIEW_H = 800;
 // where it was. The clock and score ride in a compact broadcast bug in
 // the top-left corner (drawn by both renderers), not a bar across the
 // top, so the stands wrap the pitch on all four sides.
-export const PITCH = { x: 88, y: 100, w: 1104, h: 604 };
+export const PITCH = { x: 88, y: 72, w: 1104, h: 660 };
 export const GOAL_W = 150; // goal-mouth height along the goal line
 export const GOAL_DEPTH = 30;
 export const GOAL_Y0 = PITCH.y + PITCH.h / 2 - GOAL_W / 2;
@@ -34,22 +34,25 @@ export const TEAMS = {
 // Shirt names, by team and number: the goal banner credits the scorer by
 // name ("No.5 RYO"), so every man needs one, and no name serves two teams.
 export const PLAYER_NAMES = {
-  home: { 1: 'TAKU', 2: 'REN', 3: 'SHO', 4: 'KAI', 5: 'RYO' },
-  away: { 1: 'JUN', 2: 'SORA', 3: 'RUI', 4: 'KEI', 5: 'DAN' },
+  home: { 1: 'TAKU', 2: 'REN', 3: 'SHO', 4: 'DAI', 5: 'KAI', 6: 'REO', 7: 'RYO' },
+  away: { 1: 'JUN', 2: 'SORA', 3: 'RUI', 4: 'SOL', 5: 'KEI', 6: 'NOA', 7: 'DAN' },
 };
 export function playerName(p) { return PLAYER_NAMES[p.team][p.num] || ''; }
 
-// 2-1-1 formation spots, as fractions of the pitch (x measured from the team's
-// own goal, so the same table serves both teams by mirroring). The two
-// defenders share a line; the midfielder is the pivot between them and
-// the forward. How these anchors turn into a moving team shape — the
-// slide, the push-up, the drop — is tactics.js's job, not this table's.
+// 3-2-1 formation spots, as fractions of the pitch (x measured from the team's
+// own goal, so the same table serves both teams by mirroring). The three
+// defenders share a line — the central one a step deeper — the two
+// midfielders are the pivots between them and the forward. How these
+// anchors turn into a moving team shape — the slide, the push-up, the
+// drop — is tactics.js's job, not this table's.
 export const FORMATION = [
-  { role: 'GK', num: 1, fx: 0.045, fy: 0.5, speed: 215 },
-  { role: 'DF', num: 2, fx: 0.26, fy: 0.30, speed: 225 },
-  { role: 'DF', num: 3, fx: 0.26, fy: 0.70, speed: 225 },
-  { role: 'MF', num: 4, fx: 0.52, fy: 0.5, speed: 240 },
-  { role: 'FW', num: 5, fx: 0.74, fy: 0.5, speed: 255 },
+  { role: 'GK', num: 1, fx: 0.045, fy: 0.50, speed: 215 },
+  { role: 'DF', num: 2, fx: 0.24, fy: 0.22, speed: 228 },
+  { role: 'DF', num: 3, fx: 0.21, fy: 0.50, speed: 220 },
+  { role: 'DF', num: 4, fx: 0.24, fy: 0.78, speed: 228 },
+  { role: 'MF', num: 5, fx: 0.48, fy: 0.34, speed: 240 },
+  { role: 'MF', num: 6, fx: 0.48, fy: 0.66, speed: 240 },
+  { role: 'FW', num: 7, fx: 0.72, fy: 0.50, speed: 255 },
 ];
 
 export const STAMINA_MAX = 100;

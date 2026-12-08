@@ -14,7 +14,7 @@ export function formationSpot(team, slot, ballX) {
 export function createPlayers() {
   const players = [];
   for (const teamKey of ['home', 'away']) {
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < FORMATION.length; i++) {
       const spot = formationSpot(teamKey, i, PITCH.x + PITCH.w / 2);
       players.push({
         id: `${teamKey}${i}`, team: teamKey, role: spot.role, num: spot.num,

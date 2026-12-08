@@ -5,7 +5,7 @@
 // and who covers, and the off-ball runs that give the carrier options.
 // No dog-piling: at most two men ever close the ball down, and the rest
 // hold a shape that is worth more than the chase.
-import { GOAL_CY, PITCH, TEAMS } from './config.js';
+import { FORMATION, GOAL_CY, PITCH, TEAMS } from './config.js';
 import { formationSpot, teamOf } from './players.js';
 
 export const COUNTERPRESS_SECONDS = 2.0; // after losing the ball, two men hunt it before the block resets
@@ -17,7 +17,7 @@ const LATERAL_SLIDE = 0.18; // fraction of the ball's sideways offset the whole 
 const LINE_HOLD_BEHIND_BALL = 26; // defending, the back line stays at least this far goal-side of the ball
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-function slotOf(state, p) { return state.players.indexOf(p) - (p.team === 'home' ? 0 : 5); }
+function slotOf(state, p) { return state.players.indexOf(p) - (p.team === 'home' ? 0 : FORMATION.length); }
 function ownGoalX(teamKey) { return teamKey === 'home' ? PITCH.x : PITCH.x + PITCH.w; }
 
 function nearestFoeDistance(state, teamKey, x, y) {
@@ -59,7 +59,7 @@ export function teamPhase(state, teamKey) {
 
 // Where a player belongs in the team shape: his formation anchor, slid
 // sideways with the ball as one block, then stepped up and stretched
-// with the ball, or dropped and squeezed without it. The two defenders
+// with the ball, or dropped and squeezed without it. The three defenders
 // share an anchor line, so the back line moves level and — while
 // defending — never steps past the ball; the forward drops to the edge
 // of the block instead of standing stranded upfield.
@@ -179,9 +179,9 @@ export function spacedTarget(state, p, t) {
 //   that stretches the press sideways. (A third-man run diagonally
 //   behind the carrier was tried and measured: pass receivers ended up
 //   closer to their markers, not further, so it was dropped.);
-// - the midfielder drops between the two defenders when one of them
-//   carries the ball out — the pivot making himself the spare man in
-//   the build-up — and otherwise takes the triangle: level with the
+// - a midfielder drops between the defenders when one of them carries
+//   the ball out — the pivot making himself the spare man in the
+//   build-up — and otherwise takes the triangle: level with the
 //   carrier, a touch behind him, on whichever side has more room.
 export function supportRunTarget(state, p) {
   const ball = state.ball;
@@ -213,11 +213,11 @@ export function supportRunTarget(state, p) {
   }
 
   if (carrier.role === 'DF') {
-    // The pivot drops in: between the two defenders, a step behind the
-    // carrier's line, so the build-up has a spare man in the middle
-    // instead of a midfielder marked out of it further upfield.
+    // The pivot drops in: level with the middle of the back line, a
+    // step behind the carrier, so the build-up has a spare man in the
+    // middle instead of a midfielder marked out of it further upfield.
     const dfs = teamOf(state, p.team).filter((q) => q.role === 'DF');
-    const midY = dfs.length === 2 ? (dfs[0].y + dfs[1].y) / 2 : GOAL_CY;
+    const midY = dfs.length ? dfs.reduce((s, q) => s + q.y, 0) / dfs.length : GOAL_CY;
     return {
       x: clamp(carrier.x - atk * 66, PITCH.x + 30, PITCH.x + PITCH.w - 30),
       y: clamp(midY + (GOAL_CY - midY) * 0.25, PITCH.y + 34, PITCH.y + PITCH.h - 34),

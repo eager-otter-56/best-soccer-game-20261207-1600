@@ -38,7 +38,7 @@ function drawStands(ctx, state, t) {
   // The bowl: one concrete base under all four stands, then an apron of
   // darker turf between the stands and the pitch lines.
   ctx.fillStyle = '#1b2837';
-  roundRect(ctx, 6, 66, VIEW_W - 12, 698, 12); ctx.fill();
+  roundRect(ctx, 6, 36, VIEW_W - 12, 756, 12); ctx.fill();
   ctx.fillStyle = '#1a5c29';
   ctx.fillRect(PITCH.x - 12, PITCH.y - 10, PITCH.w + 24, PITCH.h + 20);
 
@@ -97,15 +97,15 @@ function drawStands(ctx, state, t) {
   // here; the stadium scoreboard board is mounted in the middle of it
   // (drawn separately, over the centre steps), so the crowd rows flank
   // the board on both sides.
-  const topRows = [74, 88];
+  const topRows = [50, 62];
   for (let r = 0; r < topRows.length; r++) hStep(PITCH.x, topRows[r], PITCH.w, STAND_SHADES[r % 2]);
   for (const y of topRows) {
-    rowDots(y, PITCH.x + 10, 348, 16, 'span');
-    rowDots(y, 932, PITCH.x + PITCH.w - 10, 16, 'span');
+    rowDots(y, PITCH.x + 10, 418, 14, 'span');
+    rowDots(y, 862, PITCH.x + PITCH.w - 10, 14, 'span');
   }
 
   // Bottom stand: four steps of crowd the full width of the pitch.
-  const botRows = [718, 730, 742, 754];
+  const botRows = [748, 760, 772, 784];
   for (let r = 0; r < botRows.length; r++) hStep(PITCH.x, botRows[r], PITCH.w, STAND_SHADES[r % 2]);
   for (const y of botRows) rowDots(y, PITCH.x + 10, PITCH.x + PITCH.w - 10, 72, 'span');
 
@@ -122,8 +122,8 @@ function drawStands(ctx, state, t) {
 
   // Team flags at the two ends of the top stand.
   for (const [fx, color] of [[PITCH.x + 4, '#e53238'], [PITCH.x + PITCH.w - 30, '#2b6fe0']]) {
-    ctx.fillStyle = '#d8d8d8'; ctx.fillRect(fx, 70, 2, 26);
-    ctx.fillStyle = color; ctx.fillRect(fx + 2, 70, 24, 14);
+    ctx.fillStyle = '#d8d8d8'; ctx.fillRect(fx, 40, 2, 20);
+    ctx.fillStyle = color; ctx.fillRect(fx + 2, 40, 24, 11);
   }
 
   if (celebrating) {
@@ -147,7 +147,7 @@ function drawStands(ctx, state, t) {
 // board is a touch smaller than it was. At the whistle the clock slot
 // shows FULL TIME instead.
 function drawStadiumBoard(ctx, state) {
-  const bx = 412, by = 54, bw = 456, bh = 42;
+  const bx = 430, by = 28, bw = 420, bh = 36;
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
   roundRect(ctx, bx + 3, by + 4, bw, bh, 8); ctx.fill();
   ctx.fillStyle = '#0b1526';
@@ -156,29 +156,29 @@ function drawStadiumBoard(ctx, state) {
   roundRect(ctx, bx, by, bw, bh, 8); ctx.stroke();
   ctx.textBaseline = 'middle';
   ctx.textAlign = 'center';
-  ctx.fillStyle = '#8fa8c8'; ctx.font = '700 9px Arial, sans-serif';
-  ctx.fillText('POCKET PITCH STADIUM', bx + bw / 2, by + 9);
-  const cy = by + 29;
+  ctx.fillStyle = '#8fa8c8'; ctx.font = '700 8px Arial, sans-serif';
+  ctx.fillText('POCKET PITCH STADIUM', bx + bw / 2, by + 8);
+  const cy = by + 24;
   ctx.textAlign = 'left';
   if (state.phase === 'fulltime') {
-    ctx.fillStyle = '#ffd60a'; ctx.font = '900 14px Arial, sans-serif';
-    ctx.fillText('FULL TIME', bx + 14, cy);
+    ctx.fillStyle = '#ffd60a'; ctx.font = '900 12px Arial, sans-serif';
+    ctx.fillText('FULL TIME', bx + 12, cy);
   } else {
     const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN;
     const blink = lowTime && Math.floor(state.now * 2.5) % 2 === 0;
     ctx.fillStyle = blink ? '#ff5a3c' : '#ffd60a';
-    ctx.font = '900 20px "Courier New", monospace';
-    ctx.fillText(clockText(state), bx + 14, cy);
+    ctx.font = '900 17px "Courier New", monospace';
+    ctx.fillText(clockText(state), bx + 12, cy);
   }
-  ctx.fillStyle = '#ff6b6e'; ctx.font = '900 20px Arial, sans-serif';
+  ctx.fillStyle = '#ff6b6e'; ctx.font = '900 16px Arial, sans-serif';
   ctx.textAlign = 'right';
-  ctx.fillText('COMETS', 586, cy);
-  ctx.fillStyle = '#ffffff'; ctx.font = '900 26px Arial, sans-serif';
+  ctx.fillText('COMETS', 592, cy);
+  ctx.fillStyle = '#ffffff'; ctx.font = '900 21px Arial, sans-serif';
   ctx.textAlign = 'center';
   ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, 640, cy);
-  ctx.fillStyle = '#6ea8ff'; ctx.font = '900 20px Arial, sans-serif';
+  ctx.fillStyle = '#6ea8ff'; ctx.font = '900 16px Arial, sans-serif';
   ctx.textAlign = 'left';
-  ctx.fillText('WAVES', 694, cy);
+  ctx.fillText('WAVES', 688, cy);
 }
 
 function drawPitch(ctx) {
@@ -231,7 +231,7 @@ function drawGoals(ctx) {
 }
 
 // Deterministic per-player skin and hair, hashed off the shirt number so
-// the squad reads as ten different people — the same ten every run.
+// the squad reads as fourteen different people — the same fourteen every run.
 const SKIN_TONES = ['#f6cfa4', '#d99e6f', '#9c6a44'];
 const HAIR_COLORS = ['#221812', '#4a2c14', '#0d0d0d', '#6e6e6e'];
 
@@ -486,7 +486,7 @@ function drawScoreboard(ctx, state) {
 function drawBanners(ctx, state) {
   if (state.phase === 'goal') {
     // Small, high and translucent: the banner celebrates without hiding
-    // the centre circle or any of the ten players under it.
+    // the centre circle or any of the fourteen players under it.
     const pop = Math.min(1, state.phaseT * 4);
     ctx.save();
     ctx.translate(VIEW_W / 2, 205);

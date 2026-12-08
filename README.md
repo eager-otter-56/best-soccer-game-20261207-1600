@@ -4,14 +4,18 @@
 
 # Pocket Pitch: 3-Minute Cup
 
-A top-down 5-a-side soccer game that runs entirely in the browser — no build
+A top-down 7-a-side soccer game that runs entirely in the browser — no build
 step, no network, just the static files under `game/`. One match, three
 minutes, first to brag: build up through midfield, sprint until your legs go,
 and put it past a keeper who actually dives.
 
-- **Home (red) vs Away (blue)**, 2-1-1 formations: GK, two DF, MF, FW.
+- **Home (red) vs Away (blue)**, 3-2-1 formations: GK, three DF, two MF, FW.
 - A real match clock: 3:00 down to FULL TIME, with a stats screen (score,
   shots, possession) and a Play Again button when it ends.
+- Televised like it matters: a TV-style score bug and LIVE pill, a match
+  momentum strip plotted from the real possession flow, a lower-third
+  ticker for kick-offs, goals and big saves, a live position radar, and a
+  goal banner that credits the scorer by name with shot speed and xG.
 - Passing with a visible target line and lead passes, rising shots with a
   dotted flight trail and a separating shadow, per-player stamina that fades
   your sprint and dims your shirt, tackles, keeper dives and punts, throw-ins
@@ -45,11 +49,11 @@ screenshots are the 3D ones.
 Both teams — the CPU side and your own off-ball teammates — play from the
 same tactical system in `game/src/tactics.js`. `ai.js` only decides what
 the man on the ball does (dribble, pass, shoot, tackle) and what the
-keeper does; everything about where the other eight players stand and
+keeper does; everything about where the other twelve players stand and
 run lives in `tactics.js`.
 
-- **Formation & team shape.** A 2-1-1 (GK, two DF on one line, an MF
-  pivot, an FW) whose anchors slide sideways with the ball as one block.
+- **Formation & team shape.** A 3-2-1 (GK, three DF on one line, a
+  double MF pivot, an FW) whose anchors slide sideways with the ball as one block.
   With the ball the block steps up and stretches wide; without it the
   block drops toward its own goal and squeezes compact, the back line
   moving level and never stepping past the ball, the forward dropping

@@ -5,19 +5,22 @@
 // the default) and the original 2D canvas view (render.js). ?renderer=2d
 // picks the 2D view; if WebGL is unavailable the game falls back to it.
 //
-// MECHANICS (each lives in the file named): charged shots — hold Space
-// to fill the power gauge, release to shoot (ball.js); stamina —
-// sprinting drains it and an empty tank slows a man down (players.js);
-// counter-press and support runs — tactics.js phases the team, sends
-// the nearest man to press on a curved run that closes a lane, drops
-// the pivot between the defenders to build up, holds the weak side
-// wide and runners into the space behind the defence; GK distribution
-// — a keeper who takes the ball plays it to his most open teammate
-// after a short hold (ai.js); the goal banner credits the scorer by
-// name with the shot's speed and xG, and an assist when a pass fed
-// him (ball.js files the shot, match.js settles the line); a live
-// radar in the corner plots every man's position (radar.js). The
-// physics never knows which renderer is watching: the 2D fallback
+// MECHANICS (each lives in the file named): 7-a-side in a 3-2-1 —
+// charged shots — hold Space to fill the power gauge, release to shoot
+// (ball.js); stamina — sprinting drains it and an empty tank slows a
+// man down (players.js); counter-press and support runs — tactics.js
+// phases the team, sends the nearest man to press on a curved run that
+// closes a lane, drops a pivot between the defenders to build up, holds
+// the weak side wide and runners into the space behind the defence; GK
+// distribution — a keeper who takes the ball plays it to his most open
+// teammate after a short hold (ai.js); the goal banner credits the
+// scorer by name with the shot's speed and xG, and an assist when a
+// pass fed him (ball.js files the shot, match.js settles the line); a
+// live radar in the corner plots every man's position (radar.js); and
+// the broadcast furniture — a LIVE pill, a momentum strip plotted from
+// the real possession flow, and a lower-third ticker for kick-offs,
+// goals and big saves (broadcast.js, events filed by match.js / ai.js).
+// The physics never knows which renderer is watching: the 2D fallback
 // mirrors the same state the 3D view draws.
 import { VIEW_H, VIEW_W } from './config.js';
 import { Input } from './input.js';
@@ -29,6 +32,7 @@ import { updateAI } from './ai.js';
 import { render } from './render.js';
 import { createRenderer3D } from './render3d.js';
 import { createRadar } from './radar.js';
+import { createBroadcast } from './broadcast.js';
 import { applyShot } from './shots.js';
 
 const canvas = document.getElementById('game');
@@ -57,8 +61,10 @@ const state = createMatch(audio);
 const input = new Input(canvas);
 state.input = input;
 // The radar is a DOM overlay on the stage, shared by both renderers;
-// created after the 3D HUD so it sits on top of it.
+// created after the 3D HUD so it sits on top of it. The broadcast
+// graphics (LIVE, momentum, ticker) layer over that in turn.
 const radar = createRadar(canvas.parentElement);
+const broadcast = createBroadcast(canvas.parentElement);
 
 const shot = params.get('shot');
 if (shot) {
@@ -66,6 +72,7 @@ if (shot) {
   state.now = 2.0; // a fixed clock so crowd bounce and blinks are stable
   drawFrame();
   radar.update(state);
+  broadcast.update(state);
   document.title = `Pocket Pitch — shot ${shot}`;
 } else {
   let last = performance.now();
@@ -76,6 +83,7 @@ if (shot) {
     if (state.phase !== 'fulltime') step(dt);
     drawFrame();
     radar.update(state);
+    broadcast.update(state);
     input.consume();
     requestAnimationFrame(frame);
   }

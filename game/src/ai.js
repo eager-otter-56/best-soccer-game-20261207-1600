@@ -3,8 +3,9 @@
 // else stands and runs is tactics.js's department: this file asks it for
 // the shape, the pressing assignment and the support runs, then moves
 // the players to them.
-import { GOAL_CY, PITCH, SHOT_RANGE } from './config.js';
+import { GOAL_CY, PITCH, SHOT_RANGE, TEAMS, playerName } from './config.js';
 import { doPass, doShoot, kickBall } from './ball.js';
+import { setTicker } from './match.js';
 import { goalkeeperOf, movePlayerToward, teamOf } from './players.js';
 import { coverShadowTarget, pressRunTarget, pressingAssignment, spacedTarget, supportRunTarget, teamPhase, teamShapeTarget, updateTeamTactics } from './tactics.js';
 
@@ -103,9 +104,17 @@ function updateGoalkeeper(state, gk, dt) {
     movePlayerToward(gk, goalX, targetY, dt, false);
   }
   // Caught it (a slow ball rolls into his hands): he holds it, and the
-  // hold-and-distribute logic above lets it go again a beat later.
-  if (!ball.owner && state.now >= (gk.noCatchUntil || 0) && ball.z < 60 &&
+  // hold-and-distribute logic above lets it go again a beat later. A
+  // catch taken off a genuinely goalbound strike earns the broadcast
+  // ticker its BIG SAVE line — a slow roller rolling in does not.
+  if (!ball.owner && gk.stagger <= 0 && state.now >= (gk.noCatchUntil || 0) && ball.z < 60 &&
       Math.hypot(gk.x - ball.x, gk.y - ball.y) < 26 && Math.hypot(ball.vx, ball.vy) < 520) {
+    const sp = Math.hypot(ball.vx, ball.vy);
+    const goalbound = gk.team === 'home' ? ball.vx < 0 : ball.vx > 0;
+    if (sp > 300 && goalbound && (!state.ticker || state.now > state.ticker.until - 1.2)) {
+      setTicker(state, `BIG SAVE — ${TEAMS[gk.team].short} GK ${playerName(gk)}`,
+        `${TEAMS[gk.team].name} KEEPER DENIES THE SHOT`, TEAMS[gk.team].color, 3.0);
+    }
     ball.owner = gk;
     ball.lastTouch = gk.team;
     ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;
