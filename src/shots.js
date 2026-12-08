@@ -108,13 +108,16 @@ export function applyShot(state, n) {
   state.momentum = [];
 
   if (n === 1) {
-    // THE COVER — a goalmouth scramble at 2-2, deep in the match: the
-    // home No.9 has just struck from the edge of the six-yard box and
+    // THE COVER — a goalmouth scramble at 3-2, deep in the match: the
+    // home No.7 has just struck from the edge of the six-yard box and
     // the ball is a stride from the line, the away keeper already
-    // horizontal, a defender sliding across the shot's path, a second
-    // forward lunging at the far post, the taker following through.
-    state.time = 178; state.scoreHome = 2; state.scoreAway = 2;
-    state.stats = { shotsHome: 9, shotsAway: 8, possHome: 96, possAway: 84 };
+    // horizontal, a defender sliding across the shot's path, a
+    // midfielder lunging at the far post, the taker following through.
+    // The score is the one the full-time log adds up to: RYO's 2:52
+    // winner (shot 3) already happened, so this is the leaders hunting
+    // a fourth at 2:58 — stats sit between shot 3's and full time's.
+    state.time = 178; state.scoreHome = 3; state.scoreAway = 2;
+    state.stats = { shotsHome: 12, shotsAway: 8, possHome: 92, possAway: 86 };
     seedMomentum(state, 3, 56, 1, 0.5);
     poseKickoff(state, 0.68, null);
     place(state, 'away', 'GK', 0, ...pt(1158, 428), Math.PI, 'dive');
@@ -127,9 +130,13 @@ export function applyShot(state, n) {
     place(state, 'home', 'DF', 1, ...pt(330, 520), 0, null);
     place(state, 'home', 'DF', 2, ...pt(420, 402), 0, null);
     place(state, 'home', 'MF', 0, ...pt(760, 300), 0, null);
-    place(state, 'home', 'MF', 1, ...pt(830, 520), 0, null);
+    // The far-post lunger is the second midfielder arriving late — the
+    // 3-2-1 has only one forward, and place() would clamp a second FW
+    // call onto the taker himself (it did: the "second forward" used
+    // to BE the taker, teleported behind the standing defender, which
+    // is why the shooter read as hidden in the old cover).
+    place(state, 'home', 'MF', 1, ...pt(1140, 462), 0, 'lunge');
     const taker = place(state, 'home', 'FW', 0, ...pt(1082, 396), 0, null);
-    place(state, 'home', 'FW', 1, ...pt(1128, 478), 0, 'lunge');
     place(state, 'home', 'GK', 0, ...pt(122, 402), 0, null);
     setControlled(state, taker);
     // The ball a stride off the line, low and rising slightly, with
@@ -190,8 +197,8 @@ export function applyShot(state, n) {
     // 104 km/h strike, the xG, the assist — rides in the ticker,
     // filed by match.js's own ticker code from the filed shot below.
     state.phase = 'goal'; state.phaseT = 1.2;
-    state.time = 172; state.scoreHome = 3; state.scoreAway = 1;
-    state.stats = { shotsHome: 11, shotsAway: 7, possHome: 94, possAway: 78 };
+    state.time = 172; state.scoreHome = 3; state.scoreAway = 2;
+    state.stats = { shotsHome: 11, shotsAway: 7, possHome: 90, possAway: 82 };
     seedMomentum(state, 7, 56, 1, 0.55);
     poseKickoff(state, 0.66, null);
     const scorer = place(state, 'home', 'FW', 0, ...pt(1010, 380), 0, null);
