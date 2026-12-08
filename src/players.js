@@ -1,6 +1,6 @@
 // Players: creation, formation anchors, acceleration + inertia movement,
 // stamina, and the controlled-player switch with its anti-flicker lock.
-import { EXHAUSTED_MULT, FORMATIONS, GOAL_CY, PITCH, PLAYER_R, SPRINT_DRAIN, SPRINT_MULT, SPRINT_REGEN, STAMINA_MAX, SWITCH_LOCK, TEAMS } from './config.js';
+import { EXHAUSTED_MULT, FORMATIONS, GOAL_CY, PITCH, PITCH_K, PLAYER_R, SPRINT_DRAIN, SPRINT_MULT, SPRINT_REGEN, STAMINA_MAX, SWITCH_LOCK, TEAMS } from './config.js';
 
 export function formationSpot(team, slot, ballX) {
   // Formation anchor for a slot, shifted with the ball so the team leans
@@ -49,7 +49,7 @@ export function movePlayerToward(p, tx, ty, dt, sprint) {
     // Ease to a stop instead of jittering on the spot.
     p.vx *= Math.max(0, 1 - 10 * dt); p.vy *= Math.max(0, 1 - 10 * dt);
   } else {
-    const ax = (dx / d) * 1500, ay = (dy / d) * 1500;
+    const ax = (dx / d) * 1500 * PITCH_K, ay = (dy / d) * 1500 * PITCH_K;
     p.vx += ax * dt; p.vy += ay * dt;
     const sp = Math.hypot(p.vx, p.vy);
     if (sp > maxSpeed) { p.vx = (p.vx / sp) * maxSpeed; p.vy = (p.vy / sp) * maxSpeed; }
@@ -58,7 +58,7 @@ export function movePlayerToward(p, tx, ty, dt, sprint) {
   // The run cycle advances with distance covered, so a sprint strides
   // faster than a jog and a standing player's legs rest — no clock or
   // randomness involved, the phase is pure integrated movement.
-  p.runPhase = (p.runPhase || 0) + (Math.hypot(p.vx, p.vy) * dt) / 22;
+  p.runPhase = (p.runPhase || 0) + (Math.hypot(p.vx, p.vy) * dt) / (22 * PITCH_K);
   if (Math.hypot(p.vx, p.vy) > 20) p.dir = Math.atan2(p.vy, p.vx);
   // Stay inside the pitch (goalkeepers may step into their goal mouth).
   const m = PLAYER_R;
@@ -93,7 +93,7 @@ export function autoSwitch(state, dt) {
   }
   const curD = Math.hypot(current.x - ball.x, current.y - ball.y);
   // Hysteresis: switch only when the other player is clearly closer.
-  if (best !== current && bestD < curD - 26) setControlled(state, best);
+  if (best !== current && bestD < curD - 26 * PITCH_K) setControlled(state, best);
 }
 
 export function setControlled(state, player) {

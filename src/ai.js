@@ -3,7 +3,7 @@
 // else stands and runs is tactics.js's department: this file asks it for
 // the shape, the pressing assignment and the support runs, then moves
 // the players to them.
-import { GOAL_CY, GOAL_W, PITCH, REAL_MODE, SHOT_RANGE, TEAMS, playerName } from './config.js';
+import { GOAL_CY, GOAL_W, PASS_SPEED, PITCH, PITCH_K, REAL_MODE, SHOT_RANGE, TACKLE_RANGE, TEAMS, TRAP_SPEED, playerName } from './config.js';
 import { countTackle, doPass, doShoot, filePass, kickBall } from './ball.js';
 import { pstatOf } from './ratings.js';
 import { setTicker } from './match.js';
@@ -58,8 +58,8 @@ function distributeFromKeeper(state, gk) {
   if (!best) return;
   const dx = best.x - ball.x, dy = best.y - ball.y;
   const d = Math.hypot(dx, dy) || 1;
-  const punt = d > 320;
-  const speed = punt ? 660 : Math.max(380, Math.min(560, d * 1.8));
+  const punt = d > 320 * PITCH_K;
+  const speed = punt ? 660 * PITCH_K : Math.max(380 * PITCH_K, Math.min(PASS_SPEED, d * 1.8));
   ball.lastTouch = gk.team;
   filePass(state, gk.team, gk); // an outlet is a pass like any other: the strip counts it
   kickBall(state, ball, (dx / d) * speed, (dy / d) * speed, punt ? 300 : 70);
@@ -98,9 +98,9 @@ function updateGoalkeeper(state, gk, dt) {
   }
   gk.releaseAt = 0;
 
-  const incoming = !ball.owner && Math.abs(ball.vx) > 380 &&
-    ((gk.team === 'home' && ball.vx < 0 && ball.x < PITCH.x + 230) ||
-     (gk.team === 'away' && ball.vx > 0 && ball.x > PITCH.x + PITCH.w - 230));
+  const incoming = !ball.owner && Math.abs(ball.vx) > 380 * PITCH_K &&
+    ((gk.team === 'home' && ball.vx < 0 && ball.x < PITCH.x + 230 * PITCH_K) ||
+     (gk.team === 'away' && ball.vx > 0 && ball.x > PITCH.x + PITCH.w - 230 * PITCH_K));
   if (incoming) {
     // Dive toward the ball's line: a burst straight at the interception point.
     const t = clamp((goalX - ball.x) / (ball.vx || 1), 0, 0.6);
@@ -123,12 +123,14 @@ function updateGoalkeeper(state, gk, dt) {
   // REAL 11's keeper guards a true-width goal, so his parry band is
   // narrower there: a firm strike beats him clean more often, which
   // the measured conversion rate (4–10% at first) said it had to.
-  const parryMax = REAL_MODE ? 575 : 620;
+  // The band is a ball speed, so at the bigger drawing it is the old
+  // 575 carried over by PITCH_K (757), not a retune.
+  const parryMax = REAL_MODE ? 757 : 620;
   if (!ball.owner && gk.stagger <= 0 && state.now >= (gk.noCatchUntil || 0) && ball.z < 60 &&
-      Math.hypot(gk.x - ball.x, gk.y - ball.y) < (REAL_MODE ? 18 : 20)) {
+      Math.hypot(gk.x - ball.x, gk.y - ball.y) < (REAL_MODE ? 24 : 20)) {
     const sp = Math.hypot(ball.vx, ball.vy);
     const goalbound = gk.team === 'home' ? ball.vx < 0 : ball.vx > 0;
-    if ((goalbound && sp < parryMax) || sp < 520) {
+    if ((goalbound && sp < parryMax) || sp < TRAP_SPEED) {
       // The keeper's record (ratings.js): a save is credited once
       // per shot, and only against a shot the game actually filed —
       // gathering a back-pass or a loose roller is not a save. The
@@ -141,11 +143,11 @@ function updateGoalkeeper(state, gk, dt) {
         grec.saves++;
         grec.xgFaced += ls.xg;
       }
-      if (sp > 300 && goalbound && (!state.ticker || state.now > state.ticker.until - 1.2)) {
+      if (sp > 300 * PITCH_K && goalbound && (!state.ticker || state.now > state.ticker.until - 1.2)) {
         setTicker(state, `BIG SAVE — ${TEAMS[gk.team].short} GK ${playerName(gk)}`,
           `${TEAMS[gk.team].name} KEEPER DENIES THE SHOT`, TEAMS[gk.team].color, 3.0);
       }
-      if (sp < 520) {
+      if (sp < TRAP_SPEED) {
         ball.owner = gk;
         ball.lastTouch = gk.team;
         ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;
@@ -154,7 +156,7 @@ function updateGoalkeeper(state, gk, dt) {
         const awayX = gk.team === 'home' ? 1 : -1;
         const sideY = ball.y < GOAL_CY ? -1 : 1;
         ball.vx = awayX * sp * 0.28;
-        ball.vy = sideY * 230;
+        ball.vy = sideY * 230 * PITCH_K;
         ball.vz = 130;
         ball.noTrapUntil = state.now + 0.2;
         gk.noCatchUntil = state.now + 0.5; // he does not gather his own parry
@@ -216,7 +218,7 @@ function defendOffBall(state, teamKey, dt) {
 function presserTackle(state, tackler, carrier, dt, rate) {
   if (!tackler || !carrier || carrier.role === 'GK') return;
   const d = Math.hypot(tackler.x - carrier.x, tackler.y - carrier.y);
-  if (d >= 30 || Math.random() >= dt * rate) return;
+  if (d >= TACKLE_RANGE || Math.random() >= dt * rate) return;
   // Same body language as the user's own tackle (ball.js): sprinting
   // in means a slide, arriving upright means a lunge.
   tackler.pose = tackler.sprinting ? 'slide' : 'lunge';
@@ -227,7 +229,7 @@ function presserTackle(state, tackler, carrier, dt, rate) {
   ball.lastTouch = tackler.team;
   ball.owner = null;
   const dir = Math.atan2(ball.y - carrier.y, ball.x - carrier.x) + (Math.random() - 0.5);
-  ball.vx = Math.cos(dir) * 240; ball.vy = Math.sin(dir) * 240;
+  ball.vx = Math.cos(dir) * 240 * PITCH_K; ball.vy = Math.sin(dir) * 240 * PITCH_K;
   ball.noTrapUntil = state.now + 0.2;
 }
 
@@ -242,10 +244,10 @@ function updateCpuOutfield(state, dt) {
       const goalX = PITCH.x, goalY = GOAL_CY; // away attacks the left goal
       const dGoal = Math.hypot(goalX - carrier.x, goalY - carrier.y);
       const presser = nearestTo(teamOf(state, 'home'), carrier.x, carrier.y);
-      const pressed = presser && Math.hypot(presser.x - carrier.x, presser.y - carrier.y) < 70;
+      const pressed = presser && Math.hypot(presser.x - carrier.x, presser.y - carrier.y) < 70 * PITCH_K;
       if (dGoal < SHOT_RANGE && Math.random() < dt * 1.4) doShoot(state, carrier, 0.85);
       else if (pressed && Math.random() < dt * 2.2) doPass(state, carrier);
-      else movePlayerToward(carrier, goalX + 30, goalY + (carrier.y - goalY) * 0.4, dt, dGoal > 420);
+      else movePlayerToward(carrier, goalX + 30 * PITCH_K, goalY + (carrier.y - goalY) * 0.4, dt, dGoal > 420 * PITCH_K);
     }
     supportOffBall(state, 'away', dt);
     return;

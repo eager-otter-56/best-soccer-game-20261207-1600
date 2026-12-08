@@ -3,7 +3,7 @@
 // and dotted flight trail, the broadcast score bug in the corner, and
 // the GOAL! / FULL TIME screens. Everything is drawn from state,
 // nothing is an image.
-import { GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MARK, MATCH_SECONDS, PITCH, REAL_MODE, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
+import { BALL_FRICTION, GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MARK, MATCH_SECONDS, PITCH, REAL_MODE, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
 import { clockText, goalLogText, goalScorerText, possessionPct } from './match.js';
 import { computeRatings, ratingColor } from './ratings.js';
 import { shotAimY } from './ball.js';
@@ -25,8 +25,34 @@ const STAND_SHADES = ['#2e3d4f', '#263446'];
 // The stadium scoreboard's frame, shared by drawStands (whose top
 // rows flank it) and drawStadiumBoard (which paints it). The v3.8
 // pitch leaves the top bank only 30px deep, so the board rides the
-// very top edge of the stage, slimmer than it was.
-const BOARD = { x: 450, y: 1, w: 380, h: 24 };
+// very top edge of the stage, slimmer than it was. Its x is the
+// pitch's own centre, which in the pocket game is the stage's too.
+const BOARD = { x: PITCH.x + PITCH.w / 2 - 190, y: 1, w: 380, h: 24 };
+
+// REAL 11's pitch (1522x986) is bigger than the stage, so this view
+// fits a world rectangle — the pitch plus the banks around it —
+// onto the 1280x800 canvas with one uniform scale, and the screen
+// furniture (bug, panels, help strip) is drawn after the transform
+// comes off, at full size. POCKET never takes this path: its world
+// is the stage, exactly as it always was.
+const WORLD2D = REAL_MODE
+  ? { x: PITCH.x - 40, y: 0, w: PITCH.w + 80, h: PITCH.y + PITCH.h + 40 }
+  : null;
+function worldFit() {
+  const s = Math.min(VIEW_W / WORLD2D.w, VIEW_H / WORLD2D.h);
+  return {
+    s,
+    ox: (VIEW_W - WORLD2D.w * s) / 2 - WORLD2D.x * s,
+    oy: (VIEW_H - WORLD2D.h * s) / 2 - WORLD2D.y * s,
+  };
+}
+// Canvas point → world point, for the mouse (input.js, via main.js).
+// Identity in every view but the fitted one.
+export function screenToWorld(x, y) {
+  if (!REAL_MODE) return { x, y };
+  const f = worldFit();
+  return { x: (x - f.ox) / f.s, y: (y - f.oy) / f.s };
+}
 
 function drawStands(ctx, state, t) {
   // Tiered stands on all four sides of the pitch: every row of seats sits
@@ -49,8 +75,11 @@ function drawStands(ctx, state, t) {
   // darker turf between the stands and the pitch lines. Since v3.8 the
   // pitch takes almost the whole stage, so the bowl hugs the edges and
   // every bank is shallower than it was — the room went to the grass.
+  // In REAL 11 the bowl spans the fitted world instead of the stage.
   ctx.fillStyle = '#1b2837';
-  roundRect(ctx, 4, 6, VIEW_W - 8, 788, 12); ctx.fill();
+  if (REAL_MODE) roundRect(ctx, WORLD2D.x + 4, 6, WORLD2D.w - 8, WORLD2D.h - 12, 12);
+  else roundRect(ctx, 4, 6, VIEW_W - 8, 788, 12);
+  ctx.fill();
   ctx.fillStyle = '#1a5c29';
   ctx.fillRect(PITCH.x - 10, PITCH.y - 8, PITCH.w + 20, PITCH.h + 16);
 
@@ -131,8 +160,10 @@ function drawStands(ctx, state, t) {
 
   // Side stands behind each goal: two steps deep now, seats in
   // columns. The goal nets are drawn later, in front of the crowd.
-  const leftCols = [9, 23];
-  const rightCols = [VIEW_W - 9, VIEW_W - 23];
+  // The pocket columns hug the stage edges; REAL 11's hug its own
+  // (wider) goal lines instead.
+  const leftCols = REAL_MODE ? [PITCH.x - 23, PITCH.x - 9] : [9, 23];
+  const rightCols = REAL_MODE ? [PITCH.x + PITCH.w + 9, PITCH.x + PITCH.w + 23] : [VIEW_W - 9, VIEW_W - 23];
   for (let c = 0; c < leftCols.length; c++) {
     vStep(leftCols[c], PITCH.y, PITCH.h, STAND_SHADES[c % 2], 1);
     vStep(rightCols[c], PITCH.y, PITCH.h, STAND_SHADES[c % 2], -1);
@@ -422,7 +453,7 @@ function drawBall(ctx, state) {
     ctx.beginPath(); ctx.moveTo(px, py - z);
     for (let k = 0; k < 16; k++) {
       const sp = Math.hypot(vx, vy);
-      if (sp > 0) { const ns = Math.max(0, sp - 300 * 0.05); vx *= ns / sp; vy *= ns / sp; }
+      if (sp > 0) { const ns = Math.max(0, sp - BALL_FRICTION * 0.05); vx *= ns / sp; vy *= ns / sp; }
       vz -= 900 * 0.05;
       px += vx * 0.05; py += vy * 0.05; z += vz * 0.05;
       if (z <= 0) { ctx.lineTo(px, py); break; }
@@ -520,7 +551,7 @@ function drawScoreboard(ctx, state) {
   ctx.textAlign = 'left';
 }
 
-function drawBanners(ctx, state) {
+function drawGoalBanner(ctx, state) {
   if (state.phase === 'goal') {
     // Slim by design: GOAL! and the scorer's name, nothing else. The
     // figures (speed, xG, the assist) used to be printed here AND in
@@ -555,13 +586,23 @@ function drawBanners(ctx, state) {
     ctx.globalAlpha = 1;
     ctx.restore();
   }
+}
+
+// The restart pill ("KICK OFF" and friends): the one banner that
+// lives in the world — centred on the pitch, a step below its top
+// line — so the fitted REAL view draws it inside the transform.
+function drawRestartNotice(ctx, state) {
   if (state.restartNoticeT > 0 && state.phase === 'play') {
+    const cx = PITCH.x + PITCH.w / 2;
     ctx.fillStyle = 'rgba(16,28,51,0.85)';
-    roundRect(ctx, VIEW_W / 2 - 110, PITCH.y + 12, 220, 40, 10); ctx.fill();
+    roundRect(ctx, cx - 110, PITCH.y + 12, 220, 40, 10); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.font = '700 20px Arial, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(state.restartNotice, VIEW_W / 2, PITCH.y + 32);
+    ctx.fillText(state.restartNotice, cx, PITCH.y + 32);
   }
+}
+
+function drawFullTimePanel(ctx, state) {
   if (state.phase === 'fulltime') {
     // The full-time panel: the whistle, the winner, the scorers —
     // and now the match's depth, computed: a team xG bar, a player
@@ -749,6 +790,15 @@ function drawBanners(ctx, state) {
   }
 }
 
+// The pocket view draws the three banners in one pass, in this
+// order; the fitted REAL view places them on either side of its
+// transform instead (see render()).
+function drawBanners(ctx, state) {
+  drawGoalBanner(ctx, state);
+  drawRestartNotice(ctx, state);
+  drawFullTimePanel(ctx, state);
+}
+
 // The shot power gauge: a bar over the shooter's head, yellow filling to
 // red. It shows while Space charges and lingers a beat after the shot so
 // the power that was used stays readable.
@@ -761,9 +811,10 @@ function drawPowerGauge(ctx, x, y, frac) {
   ctx.strokeRect(x - 34, y - 52, 68, 10);
 }
 
-function drawHelp(ctx, state) {
-  // The controls strip is for players, not for the entry's stills:
-  // in a staged shot it is one more line of furniture on the picture.
+// The controls strip: screen furniture, drawn outside any world
+// transform. For players, not for the entry's stills: in a staged
+// shot it is one more line of furniture on the picture.
+function drawHelpStrip(ctx, state) {
   if (state.phase === 'play' && !state.shotMode) {
     // Parked one row up from the old spot: the telemetry strip
     // (telemetry.js) owns the bottom edge now.
@@ -772,9 +823,14 @@ function drawHelp(ctx, state) {
     ctx.fillStyle = '#dfe9f7'; ctx.font = '600 15px Arial, sans-serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText('WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player', 36, VIEW_H - 55);
-    if (state.powerCharge > 0.05) {
-      drawPowerGauge(ctx, state.ball.x, state.ball.y, state.powerCharge);
-    }
+  }
+}
+
+// The power gauges live in the world, over the shooter's head, so
+// the fitted REAL view draws them inside its transform.
+function drawGauges(ctx, state) {
+  if (state.phase === 'play' && !state.shotMode && state.powerCharge > 0.05) {
+    drawPowerGauge(ctx, state.ball.x, state.ball.y, state.powerCharge);
   }
   // The gauge outlives the shot by 0.4s, parked over the shooter.
   if (state.shotGaugeT > 0) {
@@ -782,9 +838,39 @@ function drawHelp(ctx, state) {
   }
 }
 
+function drawHelp(ctx, state) {
+  drawHelpStrip(ctx, state);
+  drawGauges(ctx, state);
+}
+
 export function render(ctx, state) {
   ctx.fillStyle = '#0b1119';
   ctx.fillRect(0, 0, VIEW_W, VIEW_H);
+  if (REAL_MODE) {
+    // The fitted view: the whole world — stands, grass, men, ball,
+    // and the two marks that live in it (the restart pill, the power
+    // gauges) — under one scale-to-fit transform, then the screen
+    // furniture at full size on top.
+    const f = worldFit();
+    ctx.save();
+    ctx.translate(f.ox, f.oy);
+    ctx.scale(f.s, f.s);
+    drawStands(ctx, state, state.now);
+    drawStadiumBoard(ctx, state);
+    drawPitch(ctx);
+    drawGoals(ctx);
+    for (const p of state.players) drawPlayer(ctx, p, state.now);
+    drawPressMarker(ctx, state, state.now);
+    drawBall(ctx, state);
+    drawRestartNotice(ctx, state);
+    drawGauges(ctx, state);
+    ctx.restore();
+    drawScoreboard(ctx, state);
+    drawGoalBanner(ctx, state);
+    drawFullTimePanel(ctx, state);
+    drawHelpStrip(ctx, state);
+    return;
+  }
   drawStands(ctx, state, state.now);
   drawStadiumBoard(ctx, state);
   drawPitch(ctx);

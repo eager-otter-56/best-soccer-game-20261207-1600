@@ -403,9 +403,15 @@ function buildStadium(scene) {
   const concrete = new THREE.MeshStandardMaterial({ color: '#0e1622', roughness: 1 });
   const concrete2 = new THREE.MeshStandardMaterial({ color: '#131e2d', roughness: 1 });
 
+  // The bowl is built off the pitch's own half-extents, in world
+  // units (10px = 1 unit): every anchor below — stands, boards,
+  // towers, crowd spans — follows the grass when the pitch grows,
+  // which REAL 11's did in v3.12.1 (1522px wide, so halfL is 76.1).
+  const halfL = PITCH.w / 20, halfD = PITCH.h / 20;
+
   // Ground: apron turf around the pitch, then the dark bowl floor.
   // The apron grew with the v3.8 pitch so the stands still sit on it.
-  const apron = new THREE.Mesh(new THREE.PlaneGeometry(178, 130), new THREE.MeshStandardMaterial({ color: '#1a5c29', roughness: 1 }));
+  const apron = new THREE.Mesh(new THREE.PlaneGeometry(PITCH.w / 10 + 56, PITCH.h / 10 + 56), new THREE.MeshStandardMaterial({ color: '#1a5c29', roughness: 1 }));
   apron.rotation.x = -Math.PI / 2;
   apron.position.y = -0.03;
   apron.receiveShadow = true;
@@ -432,24 +438,23 @@ function buildStadium(scene) {
     }
   }
   // One stand: concrete steps rising away from the pitch, crowd on top.
-  // The anchor lines sit just outside the pitch edges — 37.5 and 61.2
-  // world units are the v3.8 pitch's half-depth and half-width — so
-  // the bowl follows the grass when the pitch grows.
+  // The anchor lines sit just outside the pitch edges (halfD and
+  // halfL above), so the bowl follows the grass when the pitch grows.
   function stand(cx, cz, alongX, rows, flip) {
     for (let r = 0; r < rows; r++) {
       const off = 4.2 + r * 3.1;
       const y = 0.9 + r * 1.25;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 138 : 3.4, 1.1 + r * 1.25, alongX ? 3.4 : 96), r % 2 ? concrete : concrete2);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(alongX ? PITCH.w / 10 + 16 : 3.4, 1.1 + r * 1.25, alongX ? 3.4 : PITCH.h / 10 + 22), r % 2 ? concrete : concrete2);
       step.position.set(alongX ? cx : cx + flip * off, (1.1 + r * 1.25) / 2 - 0.05, alongX ? cz + flip * off : cz);
       world.add(step);
-      if (alongX) crowdRow(-66, 66, cz + flip * off, y + 0.55, 98);
-      else crowdCol(-43, 43, cx + flip * off, y + 0.55, 62);
+      if (alongX) crowdRow(-(halfL + 5), halfL + 5, cz + flip * off, y + 0.55, REAL_MODE ? 124 : 98);
+      else crowdCol(-(halfD + 6), halfD + 6, cx + flip * off, y + 0.55, REAL_MODE ? 84 : 62);
     }
   }
-  stand(0, -37.5, true, 6, -1); // north, behind the scoreboard side
-  stand(0, 37.5, true, 6, 1); // south, under the camera
-  stand(-61.2, 0, false, 4, -1); // west, behind the home goal
-  stand(61.2, 0, false, 4, 1); // east
+  stand(0, -(halfD + 0.5), true, 6, -1); // north, behind the scoreboard side
+  stand(0, halfD + 0.5, true, 6, 1); // south, under the camera
+  stand(-(halfL + 0.2), 0, false, 4, -1); // west, behind the home goal
+  stand(halfL + 0.2, 0, false, 4, 1); // east
 
   const bodyGeo = new THREE.BoxGeometry(0.66, 0.9, 0.5);
   const headGeo = new THREE.SphereGeometry(0.19, 6, 5);
@@ -477,20 +482,24 @@ function buildStadium(scene) {
     m.rotation.y = rotY;
     world.add(m);
   }
-  for (let k = 0; k < 7; k++) {
-    adBoard(-51 + k * 17, -40.7, 0, k);
-    adBoard(-51 + k * 17, 40.7, Math.PI, k + 2);
+  // The runs are centred on the pitch and sized off its extents, so
+  // a bigger pitch gets more boards at the same spacing.
+  const boardsNS = Math.round((2 * halfL - 15) / 17) + 1;
+  for (let k = 0; k < boardsNS; k++) {
+    adBoard((k - (boardsNS - 1) / 2) * 17, -(halfD + 3.7), 0, k);
+    adBoard((k - (boardsNS - 1) / 2) * 17, halfD + 3.7, Math.PI, k + 2);
   }
-  for (let k = 0; k < 5; k++) {
-    adBoard(-64.7, -33 + k * 16.5, Math.PI / 2, k + 1);
-    adBoard(64.7, -33 + k * 16.5, -Math.PI / 2, k + 3);
+  const boardsEW = Math.max(5, Math.round((2 * halfD - 15) / 16.5) + 1);
+  for (let k = 0; k < boardsEW; k++) {
+    adBoard(-(halfL + 3.5), (k - (boardsEW - 1) / 2) * 16.5, Math.PI / 2, k + 1);
+    adBoard(halfL + 3.5, (k - (boardsEW - 1) / 2) * 16.5, -Math.PI / 2, k + 3);
   }
 
   // Floodlight towers at the four corners: a pole, a lamp head of
   // emissive panels, and a faint volumetric cone aimed at the pitch.
   const poleMat = new THREE.MeshStandardMaterial({ color: '#39465a', roughness: 0.9 });
   const lampMat = new THREE.MeshBasicMaterial({ color: '#fff6d8' });
-  for (const [fx, fz] of [[-80, -52], [80, -52], [-80, 52], [80, 52]]) {
+  for (const [fx, fz] of [[-(halfL + 19), -(halfD + 15)], [halfL + 19, -(halfD + 15)], [-(halfL + 19), halfD + 15], [halfL + 19, halfD + 15]]) {
     const tower = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 25, 8), poleMat);
     pole.position.y = 12.5;
@@ -514,9 +523,9 @@ function buildStadium(scene) {
   const cCol = new Float32Array(240 * 3);
   const tmp = new THREE.Color();
   for (let k = 0; k < 240; k++) {
-    cPos[k * 3] = (crowdHash(k + 3100) - 0.5) * 145;
+    cPos[k * 3] = (crowdHash(k + 3100) - 0.5) * (REAL_MODE ? 190 : 145);
     cPos[k * 3 + 1] = 3 + crowdHash(k + 3500) * 14;
-    cPos[k * 3 + 2] = (crowdHash(k + 3900) - 0.5) * 82;
+    cPos[k * 3 + 2] = (crowdHash(k + 3900) - 0.5) * (REAL_MODE ? 108 : 82);
     tmp.set(crowdHash(k + 4200) < 0.7 ? '#ffffff' : '#ffd60a');
     cCol[k * 3] = tmp.r; cCol[k * 3 + 1] = tmp.g; cCol[k * 3 + 2] = tmp.b;
   }
@@ -594,7 +603,7 @@ function buildScoreboard() {
     pole.position.set(px, -6, 0);
     group.add(pole);
   }
-  group.position.set(0, 13.5, -53);
+  group.position.set(0, 13.5, REAL_MODE ? -65 : -53);
   return { group, canvas, tex, lastKey: '' };
 }
 
@@ -648,11 +657,11 @@ export function createRenderer3D(canvas) {
   // Near-black on purpose: with sRGB output the clear colour is lifted,
   // so the authored value sits well below the night navy it shows as.
   scene.background = new THREE.Color('#030509');
-  scene.fog = new THREE.Fog(0x030509, 190, 340);
+  scene.fog = new THREE.Fog(0x030509, REAL_MODE ? 240 : 190, REAL_MODE ? 460 : 340);
 
-  // REAL 11 shoots through a longer lens (26°) than the pocket game
+  // REAL 11 shoots through a longer lens (27°) than the pocket game
   // (44°): the narrow broadcast framing its sideline camera needs.
-  const camera = new THREE.PerspectiveCamera(REAL_MODE ? 26 : 44, VIEW_W / VIEW_H, 0.5, 600);
+  const camera = new THREE.PerspectiveCamera(REAL_MODE ? 27 : 44, VIEW_W / VIEW_H, 0.5, 600);
   let camPos = null; // smoothed camera state; starts on target (deterministic stills)
 
   // Floodlit night: a cool hemisphere wash, one shadow-casting key light
@@ -662,14 +671,14 @@ export function createRenderer3D(canvas) {
   key.position.set(45, 70, 25);
   key.castShadow = true;
   key.shadow.mapSize.set(2048, 2048);
-  key.shadow.camera.left = -80; key.shadow.camera.right = 80;
-  key.shadow.camera.top = 60; key.shadow.camera.bottom = -60;
+  key.shadow.camera.left = REAL_MODE ? -92 : -80; key.shadow.camera.right = REAL_MODE ? 92 : 80;
+  key.shadow.camera.top = REAL_MODE ? 66 : 60; key.shadow.camera.bottom = REAL_MODE ? -66 : -60;
   key.shadow.camera.far = 220;
   key.shadow.bias = -0.0004;
   scene.add(key);
-  for (const px of [-60, 60]) {
+  for (const px of REAL_MODE ? [-75, 75] : [-60, 60]) {
     const pt = new THREE.PointLight(0xffe9b0, 0.4, 190);
-    pt.position.set(px, 26, -38);
+    pt.position.set(px, 26, REAL_MODE ? -50 : -38);
     scene.add(pt);
   }
 
@@ -855,7 +864,9 @@ export function createRenderer3D(canvas) {
     let f = figures.get(p.id);
     if (!f) {
       f = buildFigure(p);
-      f.group.scale.setScalar(1.5); // players are the subject, not the stadium
+      // REAL 11's men are a touch smaller against the real pitch:
+      // the distance, not the size of the men, is what reads as space.
+      f.group.scale.setScalar(REAL_MODE ? 1.35 : 1.5); // players are the subject, not the stadium
       figures.set(p.id, f);
       scene.add(f.group);
       const m = buildMarkers(p);
@@ -1121,17 +1132,23 @@ export function createRenderer3D(canvas) {
       camera.position.set(shotCam.pos[0], shotCam.pos[1], shotCam.pos[2]);
       camera.lookAt(shotCam.look[0], shotCam.look[1], shotCam.look[2]);
     } else if (REAL_MODE) {
-      // REAL 11's broadcast camera: the sideline view the console
-      // games made the default — low over the long-side stand, a
-      // long 26° lens, and a smooth horizontal pan that tracks the
-      // ball so only about two fifths of the pitch's length is ever
-      // in frame. It does not push in at the goals: the framing is
-      // the same at both ends, which is what makes it feel televised
-      // rather than directed. Screen-up stays -y, as everywhere.
+      // REAL 11's broadcast camera: the main-stand view the console
+      // games made the default — high over the long side, a long 27°
+      // lens, and a smooth horizontal pan that tracks the ball. From
+      // 55 up and 125 back, both touchlines and their boards sit
+      // inside the frame with the far goal in view at kick-off, the
+      // centre line spans roughly two thirds of the pitch's length,
+      // and at full pan the ball's goal rides toward the frame's
+      // edge, the way the televised picture holds it. It does not
+      // push in at the goals: the framing is the same at both ends,
+      // which is what makes it feel televised rather than directed.
+      // The men are small against the grass from up here — that
+      // distance is the spaciousness. Screen-up stays -y, as
+      // everywhere.
       const bx = wx(state.ball.x), bz = wz(state.ball.y);
-      const lookX = Math.max(-33, Math.min(33, bx));
-      const lookZ = Math.max(-9, Math.min(9, bz * 0.35));
-      const targetPos = { x: lookX, y: 25, z: 60 };
+      const lookX = Math.max(-42, Math.min(42, bx));
+      const lookZ = Math.max(-10, Math.min(10, bz * 0.35));
+      const targetPos = { x: lookX, y: 55, z: 125 };
       if (!camPos) camPos = { ...targetPos };
       camPos.x += (targetPos.x - camPos.x) * 0.05;
       camPos.y += (targetPos.y - camPos.y) * 0.05;

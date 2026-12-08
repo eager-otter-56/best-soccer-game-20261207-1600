@@ -5,8 +5,8 @@ export const VIEW_H = 800;
 
 // Two games live in this one file set, picked before anything else
 // reads a number: POCKET, the 7-a-side 3-minute cup the entry is
-// judged on, and REAL 11, an 11-a-side match on a pitch proportioned
-// like the real 105m x 68m, with real markings and a broadcast side
+// judged on, and REAL 11, an 11-a-side match on the real 105m x 68m
+// drawn at full scale, with real markings and a broadcast side
 // camera (render3d.js). The title card offers the choice (title.js);
 // picking one reloads the page with ?mode=real (or without it), so
 // this module — the first in every import chain — settles the mode
@@ -32,10 +32,18 @@ export const REAL_MODE = GAME_MODE === 'real';
 // stage, the goals' depth reaching exactly to the stage edges. Every
 // layout in the game is pitch-relative (shots.js remaps its authored
 // scenes onto whatever PITCH says), so this one line is the change.
-export const PITCH = REAL_MODE ? { x: 62, y: 25, w: 1156, h: 749 } : { x: 30, y: 30, w: 1220, h: 740 };
+// REAL 11 is drawn at 14.5 px to the metre (v3.12 drew it at
+// 11.01 px/m, a 1156px pitch that played — and, from the broadcast
+// camera, felt — smaller than the real thing). PITCH_K carries every
+// figure that was tuned in pixels at the old drawing to the new one:
+// multiply a distance, a speed or a speed threshold by it and the
+// metre value is unchanged, so the game still plays in metres on a
+// drawing a third wider. POCKET never scales (1).
+export const PITCH_K = REAL_MODE ? 14.5 / 11.01 : 1;
+export const PITCH = REAL_MODE ? { x: 62, y: 25, w: 1522, h: 986 } : { x: 30, y: 30, w: 1220, h: 740 };
 // The goal mouth: a wide pocket target, or the real 7.32m — at REAL
-// 11's scale (1156px = 105m, so 11.01px to the metre) that is 81px.
-export const GOAL_W = REAL_MODE ? 81 : 150; // goal-mouth height along the goal line
+// 11's scale (1522px = 105m, so 14.5px to the metre) that is 106px.
+export const GOAL_W = REAL_MODE ? 106 : 150; // goal-mouth height along the goal line
 export const GOAL_DEPTH = 30;
 export const GOAL_Y0 = PITCH.y + PITCH.h / 2 - GOAL_W / 2;
 export const GOAL_Y1 = PITCH.y + PITCH.h / 2 + GOAL_W / 2;
@@ -43,22 +51,26 @@ export const GOAL_CY = PITCH.y + PITCH.h / 2;
 
 // The painted markings, in pitch pixels: both renderers draw from
 // this one table. POCKET keeps the roomy pocket boxes it has always
-// had; REAL 11 converts the real laws at 11.01px/m — penalty area
+// had; REAL 11 converts the real laws at 14.5px/m — penalty area
 // 16.5m deep and 40.32m wide, goal area 5.5m by 18.32m, the penalty
 // spot at 11m, the centre circle's 9.15m radius, 1m corner arcs.
 export const MARK = REAL_MODE
-  ? { boxD: 182, boxW: 444, sixD: 61, sixW: 202, spot: 121, circle: 101, corner: 11 }
+  ? { boxD: 239, boxW: 585, sixD: 80, sixW: 266, spot: 160, circle: 133, corner: 14 }
   : { boxD: 150, boxW: 260, sixD: 62, sixW: 148, spot: 104, circle: 74, corner: 18 };
 
 export const MATCH_SECONDS = REAL_MODE ? 240 : 180; // REAL 11 plays four minutes; the cup, three
 export const LAST_MINUTE_WARN = 60; // clock turns red and blinks under 60s left
 
-export const BALL_R = 9;
-export const PLAYER_R = REAL_MODE ? 11 : 16; // a man is smaller against a real-sized pitch
+export const BALL_R = REAL_MODE ? 12 : 9; // the old REAL 9px carried over by PITCH_K
+export const PLAYER_R = REAL_MODE ? 13 : 16; // 0.90m at REAL scale: a shade smaller in metres than v3.12's man
 // Ball friction is mostly linear so a pass ends with a clean stop instead of
 // floating forever, plus a minimum roll speed so it never crawls to a halt.
-export const BALL_FRICTION = 300; // px/s^2 linear decel
-export const BALL_MIN_ROLL = 55; // below this speed the ball stops dead
+export const BALL_FRICTION = REAL_MODE ? 395 : 300; // px/s^2 linear decel, carried over by PITCH_K
+export const BALL_MIN_ROLL = REAL_MODE ? 72 : 55; // below this speed the ball stops dead
+// The fastest ball an outfield trap (ball.js) or a keeper's gather
+// (ai.js) can stick to. A ball speed like any other: REAL's is the
+// pocket figure carried over by PITCH_K, not a new tuning.
+export const TRAP_SPEED = REAL_MODE ? 685 : 520;
 // A shot counts when it crosses the goal plane no higher than this: the
 // 3D crossbar sits at 5 world units (50 px), so 44 is just under the bar.
 // (At 26, a full-power strike — apex ~38 — could fly the length of the
@@ -96,31 +108,33 @@ const FORMATION_POCKET = [
   { role: 'MF', num: 6, fx: 0.48, fy: 0.66, speed: 240 },
   { role: 'FW', num: 7, fx: 0.72, fy: 0.50, speed: 255 },
 ];
+// REAL speeds are v3.12's, carried over by PITCH_K (x1.317): the men
+// cover the same metres per second on the bigger drawing.
 const FORMATION_REAL_HOME = [ // Comets 4-3-3
-  { role: 'GK', num: 1, fx: 0.045, fy: 0.50, speed: 215 },
-  { role: 'DF', num: 2, fx: 0.22, fy: 0.18, speed: 232 },
-  { role: 'DF', num: 3, fx: 0.185, fy: 0.40, speed: 226 },
-  { role: 'DF', num: 4, fx: 0.185, fy: 0.60, speed: 226 },
-  { role: 'DF', num: 5, fx: 0.22, fy: 0.82, speed: 232 },
-  { role: 'MF', num: 6, fx: 0.38, fy: 0.50, speed: 238 },
-  { role: 'MF', num: 7, fx: 0.46, fy: 0.32, speed: 246 },
-  { role: 'MF', num: 8, fx: 0.46, fy: 0.68, speed: 246 },
-  { role: 'FW', num: 9, fx: 0.68, fy: 0.50, speed: 260 },
-  { role: 'FW', num: 10, fx: 0.64, fy: 0.20, speed: 256 },
-  { role: 'FW', num: 11, fx: 0.64, fy: 0.80, speed: 256 },
+  { role: 'GK', num: 1, fx: 0.045, fy: 0.50, speed: 283 },
+  { role: 'DF', num: 2, fx: 0.22, fy: 0.18, speed: 306 },
+  { role: 'DF', num: 3, fx: 0.185, fy: 0.40, speed: 298 },
+  { role: 'DF', num: 4, fx: 0.185, fy: 0.60, speed: 298 },
+  { role: 'DF', num: 5, fx: 0.22, fy: 0.82, speed: 306 },
+  { role: 'MF', num: 6, fx: 0.38, fy: 0.50, speed: 313 },
+  { role: 'MF', num: 7, fx: 0.46, fy: 0.32, speed: 324 },
+  { role: 'MF', num: 8, fx: 0.46, fy: 0.68, speed: 324 },
+  { role: 'FW', num: 9, fx: 0.68, fy: 0.50, speed: 342 },
+  { role: 'FW', num: 10, fx: 0.64, fy: 0.20, speed: 337 },
+  { role: 'FW', num: 11, fx: 0.64, fy: 0.80, speed: 337 },
 ];
 const FORMATION_REAL_AWAY = [ // Waves 4-4-2
-  { role: 'GK', num: 1, fx: 0.045, fy: 0.50, speed: 215 },
-  { role: 'DF', num: 2, fx: 0.22, fy: 0.18, speed: 232 },
-  { role: 'DF', num: 3, fx: 0.185, fy: 0.40, speed: 226 },
-  { role: 'DF', num: 4, fx: 0.185, fy: 0.60, speed: 226 },
-  { role: 'DF', num: 5, fx: 0.22, fy: 0.82, speed: 232 },
-  { role: 'MF', num: 6, fx: 0.44, fy: 0.16, speed: 244 },
-  { role: 'MF', num: 7, fx: 0.40, fy: 0.40, speed: 240 },
-  { role: 'MF', num: 8, fx: 0.40, fy: 0.60, speed: 240 },
-  { role: 'MF', num: 9, fx: 0.44, fy: 0.84, speed: 244 },
-  { role: 'FW', num: 10, fx: 0.66, fy: 0.38, speed: 256 },
-  { role: 'FW', num: 11, fx: 0.66, fy: 0.62, speed: 256 },
+  { role: 'GK', num: 1, fx: 0.045, fy: 0.50, speed: 283 },
+  { role: 'DF', num: 2, fx: 0.22, fy: 0.18, speed: 306 },
+  { role: 'DF', num: 3, fx: 0.185, fy: 0.40, speed: 298 },
+  { role: 'DF', num: 4, fx: 0.185, fy: 0.60, speed: 298 },
+  { role: 'DF', num: 5, fx: 0.22, fy: 0.82, speed: 306 },
+  { role: 'MF', num: 6, fx: 0.44, fy: 0.16, speed: 321 },
+  { role: 'MF', num: 7, fx: 0.40, fy: 0.40, speed: 316 },
+  { role: 'MF', num: 8, fx: 0.40, fy: 0.60, speed: 316 },
+  { role: 'MF', num: 9, fx: 0.44, fy: 0.84, speed: 321 },
+  { role: 'FW', num: 10, fx: 0.66, fy: 0.38, speed: 337 },
+  { role: 'FW', num: 11, fx: 0.66, fy: 0.62, speed: 337 },
 ];
 export const FORMATIONS = REAL_MODE
   ? { home: FORMATION_REAL_HOME, away: FORMATION_REAL_AWAY }
@@ -141,15 +155,16 @@ export const SPRINT_MULT = 1.38;
 export const EXHAUSTED_MULT = 0.82; // speed when stamina is empty
 
 export const SWITCH_LOCK = 0.8; // seconds the auto-switch stays put (anti-flicker)
-export const TACKLE_RANGE = 30;
+export const TACKLE_RANGE = REAL_MODE ? 40 : 30;
 export const TACKLE_COOLDOWN = 0.9;
-export const PASS_SPEED = 560;
+export const PASS_SPEED = REAL_MODE ? 738 : 560; // REAL's is the pocket figure carried over by PITCH_K
 // REAL 11 strikes harder: against a true-width goal patrolled by a
 // keeper, an 820 shot arrives slow enough to be parried almost every
-// time (measured: 4–10% conversion). 900 restores a finisher's edge
-// without touching the pocket game's balance.
-export const SHOT_SPEED = REAL_MODE ? 900 : 820;
-export const SHOT_RANGE = REAL_MODE ? 320 : 300; // CPU shoots inside this distance to goal (~29m at REAL scale)
+// time (measured: 4–10% conversion). 900 restored a finisher's edge
+// at the old drawing; carried over by PITCH_K it is 1185 now, the
+// same metres per second, without touching the pocket game's balance.
+export const SHOT_SPEED = REAL_MODE ? 1185 : 820;
+export const SHOT_RANGE = REAL_MODE ? 421 : 300; // CPU shoots inside this distance to goal (~29m at REAL scale)
 
 // Deterministic crowd: a tiny hash so the stands look the same every run.
 export function crowdHash(i) {
