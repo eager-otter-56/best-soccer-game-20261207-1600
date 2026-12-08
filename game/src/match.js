@@ -159,7 +159,7 @@ export function updateMatch(state, dt) {
 }
 
 export function clockText(state) {
-  const t = Math.floor(state.time);
+  const t = Math.max(0, Math.floor(state.time));
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
 }
 
