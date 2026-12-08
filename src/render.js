@@ -511,6 +511,11 @@ function drawBanners(ctx, state) {
     const winner = state.scoreHome > state.scoreAway ? 'COMETS WIN!' : state.scoreAway > state.scoreHome ? 'WAVES WIN!' : 'DRAW';
     ctx.fillStyle = '#ffd60a'; ctx.font = '900 28px Arial, sans-serif';
     ctx.fillText(winner, 640, 472);
+    if (state.shotMode === '4') {
+      // The staged full-time still carries the cup run under the winner.
+      ctx.fillStyle = '#9db4d8'; ctx.font = '700 16px Arial, sans-serif';
+      ctx.fillText('CUP RUN   QF 2-0 · SF 3-1 · FINAL 3-2 — COMETS WIN THE CUP', 640, 500);
+    }
     // Play Again button (click it, or press R).
     ctx.fillStyle = '#e53238';
     roundRect(ctx, 520, 512, 240, 56, 12); ctx.fill();
