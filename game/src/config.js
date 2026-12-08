@@ -3,12 +3,12 @@
 export const VIEW_W = 1280;
 export const VIEW_H = 800;
 
-// The scoreboard bar occupies the top of the canvas; below it sit the top
-// stand (with the stadium scoreboard board) and then the pitch, shrunk
-// symmetrically around its centre so GOAL_CY — and every staged scene in
-// shots.js — stays exactly where it was.
-export const BOARD_H = 72;
-export const PITCH = { x: 88, y: 132, w: 1104, h: 540 };
+// The pitch is centred on GOAL_CY and grown symmetrically around it, so
+// the goal mouth — and every staged scene in shots.js — stays exactly
+// where it was. The clock and score ride in a compact broadcast bug in
+// the top-left corner (drawn by both renderers), not a bar across the
+// top, so the stands wrap the pitch on all four sides.
+export const PITCH = { x: 88, y: 100, w: 1104, h: 604 };
 export const GOAL_W = 150; // goal-mouth height along the goal line
 export const GOAL_DEPTH = 30;
 export const GOAL_Y0 = PITCH.y + PITCH.h / 2 - GOAL_W / 2;
