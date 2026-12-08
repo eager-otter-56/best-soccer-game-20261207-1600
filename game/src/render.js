@@ -250,8 +250,8 @@ function drawPlayer(ctx, p, t) {
   // Controlled player: yellow ring plus a glowing cyan triangle overhead —
   // a plain ring drowns on green, the triangle is what the eye catches.
   if (p.controlled) {
-    ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 4;
-    ctx.beginPath(); ctx.arc(p.x, p.y, 22, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 17, 0, Math.PI * 2); ctx.stroke();
     const bob = Math.sin(t * 5) * 2;
     ctx.fillStyle = '#00e5ff';
     ctx.beginPath();
@@ -360,12 +360,12 @@ function drawBall(ctx, state) {
   const b = state.ball;
   // The pass target line: drawn for a beat after every pass.
   if (b.targetLine && b.targetLineT > 0) {
-    ctx.strokeStyle = 'rgba(255,214,10,0.9)';
-    ctx.lineWidth = 3; ctx.setLineDash([10, 7]);
+    ctx.strokeStyle = 'rgba(255,214,10,0.85)';
+    ctx.lineWidth = 2; ctx.setLineDash([9, 6]);
     ctx.beginPath(); ctx.moveTo(b.targetLine.x1, b.targetLine.y1); ctx.lineTo(b.targetLine.x2, b.targetLine.y2); ctx.stroke();
     ctx.setLineDash([]);
     ctx.fillStyle = '#ffd60a';
-    ctx.beginPath(); ctx.arc(b.targetLine.x2, b.targetLine.y2, 5, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(b.targetLine.x2, b.targetLine.y2, 4, 0, Math.PI * 2); ctx.fill();
   }
   // Dotted flight trail while the ball is in the air. Trail points are
   // the ball's real {x, y, z}; the 2D projection lifts each by its z.

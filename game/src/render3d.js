@@ -293,8 +293,8 @@ function buildFigure(p) {
 function buildMarkers(p) {
   const g = new THREE.Group();
   const ring = new THREE.Mesh(
-    new THREE.RingGeometry(2.9, 3.6, 40),
-    new THREE.MeshBasicMaterial({ color: '#ffd60a', transparent: true, opacity: 1, side: THREE.DoubleSide })
+    new THREE.RingGeometry(2.1, 2.65, 40),
+    new THREE.MeshBasicMaterial({ color: '#ffd60a', transparent: true, opacity: 0.9, side: THREE.DoubleSide })
   );
   ring.rotation.x = -Math.PI / 2;
   ring.position.y = 0.06;
@@ -659,10 +659,10 @@ export function createRenderer3D(canvas) {
     scene.add(group);
     return { group, segs, radius };
   }
-  const targetLine = makeThickLine(0xffd60a, 1, 0.34);
+  const targetLine = makeThickLine(0xffd60a, 0.9, 0.2);
   const trailLine = makeThickLine(0xffffff, 0.9, 0.24);
   const arcLine = makeThickLine(0xffffff, 0.9, 0.3);
-  const targetDot = new THREE.Mesh(new THREE.CircleGeometry(1.0, 20), new THREE.MeshBasicMaterial({ color: '#ffd60a' }));
+  const targetDot = new THREE.Mesh(new THREE.CircleGeometry(0.7, 20), new THREE.MeshBasicMaterial({ color: '#ffd60a' }));
   targetDot.rotation.x = -Math.PI / 2;
   targetDot.visible = false;
   scene.add(targetDot);
