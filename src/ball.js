@@ -2,6 +2,7 @@
 // a pseudo-height (z) for rising shots, goal-line detection that runs
 // before any goalkeeper collision, and lead passes / tackles.
 import { BALL_FRICTION, BALL_MIN_ROLL, BALL_R, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, GOAL_CY, GOAL_Z_MAX, PASS_SPEED, PITCH, SHOT_SPEED, TACKLE_COOLDOWN, TACKLE_RANGE } from './config.js';
+import { pstatOf } from './ratings.js';
 
 export function createBall() {
   return {
@@ -25,13 +26,15 @@ export function ballSpeed(b) { return Math.hypot(b.vx, b.vy); }
 // that pops the ball loose is a press won. Nothing here invents a
 // number: each figure on the strip is one of these counts or a ratio
 // of two of them.
-export function filePass(state, team) {
+export function filePass(state, team, player) {
   if (team === 'home') state.stats.passAttHome++; else state.stats.passAttAway++;
-  state._passFlight = { team };
+  if (player) pstatOf(state, player).passAtt++;
+  state._passFlight = { team, from: player || null };
 }
 
-export function countTackle(state, team) {
+export function countTackle(state, team, player) {
   if (team === 'home') state.stats.tackHome++; else state.stats.tackAway++;
+  if (player) pstatOf(state, player).tackles++;
 }
 
 // A kick: free the ball with a velocity and a little height for shots.
@@ -85,7 +88,7 @@ function playPass(state, passer, pick) {
   const d = Math.hypot(dx, dy) || 1;
   const speed = Math.min(PASS_SPEED, Math.max(320, d * 1.7));
   ball.lastTouch = passer.team;
-  filePass(state, passer.team);
+  filePass(state, passer.team, passer);
   // Remember who fed whom: if the receiver shoots at once, the goal
   // banner can credit the assist as well as the scorer (match.js).
   state.lastPass = { from: passer, to: pick.player, team: passer.team, at: state.now };
@@ -173,6 +176,13 @@ export function doShoot(state, shooter, power, aimY) {
     player: shooter, team: shooter.team, at: state.now, time: state.time,
     speedKmh: fig.speedKmh, xg: fig.xg, assist,
   };
+  // The shooter's own record (ratings.js): the shot and its quality,
+  // and a key pass for the man whose ball he struck it from — the
+  // same pass→shot link the assist above is read from.
+  const srec = pstatOf(state, shooter);
+  srec.shots++;
+  srec.xg += fig.xg;
+  if (assist) pstatOf(state, assist).keyPasses++;
   kickBall(state, ball, (dx / d) * SHOT_SPEED * p, (dy / d) * SHOT_SPEED * p, 260 * p);
   if (shooter.team === 'home') state.stats.shotsHome++; else state.stats.shotsAway++;
   state.audio.kick(1);
@@ -188,7 +198,7 @@ export function doTackle(state, tackler) {
   const carrier = ball.owner;
   if (Math.hypot(carrier.x - tackler.x, carrier.y - tackler.y) > TACKLE_RANGE + 8) return false;
   tackler.tackleReady = state.now + TACKLE_COOLDOWN;
-  countTackle(state, tackler.team);
+  countTackle(state, tackler.team, tackler);
   // The body tells the story: a tackle at full sprint is a slide, a
   // standing one a lunge — the same poses the screenshot scenes use,
   // because they are the game's own moves, not stage dressing.
@@ -275,6 +285,7 @@ export function updateBall(state, dt) {
         if (state._passFlight) {
           if (p.team === state._passFlight.team) {
             if (p.team === 'home') state.stats.passOkHome++; else state.stats.passOkAway++;
+            if (state._passFlight.from) pstatOf(state, state._passFlight.from).passOk++;
           }
           state._passFlight = null;
         }

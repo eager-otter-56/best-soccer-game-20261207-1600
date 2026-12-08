@@ -4,6 +4,7 @@
 import { FORMATION, GOAL_CY, GOAL_DEPTH, MATCH_SECONDS, PITCH, STAMINA_MAX, TEAMS, playerName } from './config.js';
 import { createBall, goalCheck } from './ball.js';
 import { createPlayers, formationSpot, goalkeeperOf, setControlled } from './players.js';
+import { pstatOf } from './ratings.js';
 
 export function createMatch(audio) {
   const state = {
@@ -36,6 +37,7 @@ export function createMatch(audio) {
       tackHome: 0, tackAway: 0,
     },
     _passFlight: null, // the pass currently travelling, awaiting its trap (ball.js)
+    pstats: {}, // the per-player record the full-time ratings read (ratings.js)
     momentum: [], // one signed sample per second of play: + home pressure, − away
     _momAcc: 0, _momT: 0, // the second currently being accumulated
     ticker: null, // {title, sub, color, until} — the broadcast lower-third
@@ -157,6 +159,7 @@ export function updateMatch(state, dt) {
     if (state._passFlight) {
       if (state._passFlight.team === goal) {
         if (goal === 'home') state.stats.passOkHome++; else state.stats.passOkAway++;
+        if (state._passFlight.from) pstatOf(state, state._passFlight.from).passOk++;
       }
       state._passFlight = null;
     }
@@ -185,6 +188,19 @@ export function updateMatch(state, dt) {
         team: goal, num: state.goalInfo.player.num,
         name: playerName(state.goalInfo.player), time: state.goalInfo.time,
       });
+      // The per-player record (ratings.js): the goal and the quality
+      // of the chance it came from, the assist, and the beaten
+      // keeper's faced sheet — the same figures, so the full-time
+      // ratings narrate this goal exactly as the banner did. A goal
+      // with no filed shot (a fumble, a deflection) files its xG as
+      // 0: the record only ever holds what the game measured.
+      const srec = pstatOf(state, state.goalInfo.player);
+      srec.goals++;
+      srec.goalsXg += state.goalInfo.xg || 0;
+      if (state.goalInfo.assist) pstatOf(state, state.goalInfo.assist).assists++;
+      if (state.goalInfo.xg) {
+        pstatOf(state, goalkeeperOf(state, goal === 'home' ? 'away' : 'home')).xgFaced += state.goalInfo.xg;
+      }
     }
     fileGoalTicker(state);
     state.phase = 'goal';
@@ -283,6 +299,7 @@ export function restartMatch(state) {
   state.lastPass = null; state.lastShot = null;
   state.goalScorer = null; state.goalInfo = null;
   state.goalLog = [];
+  state.pstats = {}; // the ratings record starts over with the match
   state.tactics = null; // rebuilt by tactics.js on the next tick
   state.powerCharge = 0; state.shotGaugeT = 0;
   for (const p of state.players) {

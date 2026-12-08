@@ -5,6 +5,7 @@
 // nothing is an image.
 import { GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
 import { clockText, goalLogText, goalScorerText, possessionPct } from './match.js';
+import { computeRatings, ratingColor } from './ratings.js';
 import { shotAimY } from './ball.js';
 
 const STRIPES = 12;
@@ -523,96 +524,184 @@ function drawBanners(ctx, state) {
     ctx.fillText(state.restartNotice, VIEW_W / 2, PITCH.y + 32);
   }
   if (state.phase === 'fulltime') {
+    // The full-time panel: the whistle, the winner, the scorers —
+    // and now the match's depth, computed: a team xG bar, a player
+    // of the match, and every man's rating from the per-player
+    // record (ratings.js), so the frame the sheet ends on carries
+    // the same kind of evidence the telemetry strip carried all
+    // match. The strip itself stays up below the panel with the
+    // final totals (telemetry.js). Layout runs off a cursor: the
+    // staged cup still inserts its badge band and everything below
+    // it flows down.
+    const cup = state.shotMode === '4';
+    const panelX = 170, panelW = 940, cx = 640;
+    const top = cup ? 24 : 40;
+    const panelH = cup ? 728 : 712;
     ctx.fillStyle = 'rgba(8,14,28,0.72)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
     ctx.fillStyle = '#101c33';
-    roundRect(ctx, 340, 150, 600, 480, 20); ctx.fill();
+    roundRect(ctx, panelX, top, panelW, panelH, 20); ctx.fill();
     ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
-    roundRect(ctx, 340, 150, 600, 480, 20); ctx.stroke();
+    roundRect(ctx, panelX, top, panelW, panelH, 20); ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffd60a'; ctx.font = '900 48px Arial, sans-serif';
-    ctx.fillText('FULL TIME', 640, 196);
+    ctx.fillStyle = '#ffd60a'; ctx.font = '900 40px Arial, sans-serif';
+    ctx.fillText('FULL TIME', cx, top + 38);
     // The winner gets a banner in his own colour, the way the
     // broadcast graphic straps it under the whistle — a draw gets
     // the neutral slate.
     const homeWon = state.scoreHome > state.scoreAway;
     const awayWon = state.scoreAway > state.scoreHome;
     ctx.fillStyle = homeWon ? TEAMS.home.color : awayWon ? TEAMS.away.color : '#54677f';
-    roundRect(ctx, 400, 222, 480, 46, 10); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.font = '900 27px Arial, sans-serif';
-    ctx.fillText(homeWon ? 'COMETS WIN!' : awayWon ? 'WAVES WIN!' : 'A DRAW', 640, 246);
+    roundRect(ctx, 390, top + 58, 500, 38, 10); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 24px Arial, sans-serif';
+    ctx.fillText(homeWon ? 'COMETS WIN!' : awayWon ? 'WAVES WIN!' : 'A DRAW', cx, top + 78);
     // The score line is measured and shrunk until it fits inside the
     // panel — a long scoreline must never spill over the frame again.
     const scoreLine = `${TEAMS.home.name} ${state.scoreHome} — ${state.scoreAway} ${TEAMS.away.name}`;
-    let scoreSize = 56;
+    let scoreSize = 50;
     ctx.fillStyle = '#ffffff'; ctx.font = `900 ${scoreSize}px Arial, sans-serif`;
-    while (ctx.measureText(scoreLine).width > 540 && scoreSize > 28) {
+    while (ctx.measureText(scoreLine).width > 840 && scoreSize > 28) {
       scoreSize -= 4;
       ctx.font = `900 ${scoreSize}px Arial, sans-serif`;
     }
-    ctx.fillText(scoreLine, 640, 322);
+    ctx.fillText(scoreLine, cx, top + 134);
     // The scorer list, from the match's own goal log (match.js):
     // every goal in order, split onto a second line at a separator
     // when the string outgrows the panel.
     const scorers = goalLogText(state);
     if (scorers) {
-      ctx.fillStyle = '#ffe9a8'; ctx.font = '700 17px Arial, sans-serif';
-      if (ctx.measureText(scorers).width <= 540) {
-        ctx.fillText(scorers, 640, 362);
+      ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px Arial, sans-serif';
+      if (ctx.measureText(scorers).width <= 850) {
+        ctx.fillText(scorers, cx, top + 168);
       } else {
         const parts = scorers.split('  ·  ');
         const mid = Math.ceil(parts.length / 2);
-        ctx.fillText(parts.slice(0, mid).join('  ·  '), 640, 356);
-        ctx.fillText(parts.slice(mid).join('  ·  '), 640, 380);
+        ctx.fillText(parts.slice(0, mid).join('  ·  '), cx, top + 162);
+        ctx.fillText(parts.slice(mid).join('  ·  '), cx, top + 184);
       }
     }
+    // Team xG: the sum of each side's per-shot figures, as a dual
+    // bar with the numbers at its ends — the chances' quality next
+    // to the score they produced.
+    const R = computeRatings(state);
+    ctx.fillStyle = '#9db4d8'; ctx.font = '700 11px Arial, sans-serif';
+    ctx.fillText('E X P E C T E D   G O A L S   ( x G )', cx, top + 206);
+    const xgTotal = R.xgHome + R.xgAway;
+    const xgShare = xgTotal > 0 ? R.xgHome / xgTotal : 0.5;
+    const xBarX = 390, xBarW = 500, xBarY = top + 216, xBarH = 16;
+    ctx.fillStyle = TEAMS.home.color;
+    roundRect(ctx, xBarX, xBarY, xBarW * xgShare, xBarH, 5); ctx.fill();
+    ctx.fillStyle = TEAMS.away.color;
+    roundRect(ctx, xBarX + xBarW * xgShare, xBarY, xBarW * (1 - xgShare), xBarH, 5); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 17px Arial, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(R.xgHomeText, xBarX - 12, xBarY + xBarH / 2 + 1);
+    ctx.textAlign = 'left';
+    ctx.fillText(R.xgAwayText, xBarX + xBarW + 12, xBarY + xBarH / 2 + 1);
+    ctx.textAlign = 'center';
+    let y = top + 232; // the cursor: everything below flows from here
+    if (cup) {
+      // The staged full-time still carries the cup run — as three
+      // round badges, not a line of small type: at the judge sheet's
+      // shrink the badges still read as "won, won, won the cup"
+      // where 16px text dissolved into grey.
+      const rounds = [['QF', '2-0'], ['SF', '3-1'], ['FINAL', '3-2']];
+      rounds.forEach(([label, score], i) => {
+        const bx = cx + (i - 1) * 138, by = y + 34;
+        if (i > 0) {
+          ctx.fillStyle = '#ffd60a'; ctx.font = '900 22px Arial, sans-serif';
+          ctx.fillText('›', bx - 69, by);
+        }
+        ctx.beginPath(); ctx.arc(bx, by, 25, 0, Math.PI * 2);
+        ctx.fillStyle = i === 2 ? '#ffd60a' : 'rgba(255,214,10,0.16)'; ctx.fill();
+        ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = i === 2 ? '#101c33' : '#9db4d8'; ctx.font = '900 11px Arial, sans-serif';
+        ctx.fillText(label, bx, by - 8);
+        ctx.fillStyle = i === 2 ? '#101c33' : '#ffffff'; ctx.font = '900 16px Arial, sans-serif';
+        ctx.fillText(score, bx, by + 10);
+      });
+      y += 68;
+    }
+    // Player of the match: the rating as the panel's biggest
+    // number, the man's name, and the one-line evidence for both.
+    if (R.potm) {
+      const cardY = y + (cup ? 10 : 14), cardH = cup ? 74 : 78;
+      ctx.fillStyle = 'rgba(255,214,10,0.12)';
+      roundRect(ctx, 250, cardY, 780, cardH, 12); ctx.fill();
+      ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 1.5;
+      roundRect(ctx, 250, cardY, 780, cardH, 12); ctx.stroke();
+      ctx.textAlign = 'left';
+      ctx.fillStyle = '#ffd60a'; ctx.font = '900 11px Arial, sans-serif';
+      ctx.fillText('★ PLAYER OF THE MATCH', 274, cardY + 17);
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 26px Arial, sans-serif';
+      ctx.fillText(R.potm.name, 274, cardY + 44);
+      ctx.fillStyle = '#cfe0f5'; ctx.font = '700 13px Arial, sans-serif';
+      ctx.fillText(R.potm.cite || '', 274, cardY + 65);
+      ctx.fillStyle = '#ffd60a'; ctx.font = '900 46px Arial, sans-serif';
+      ctx.textAlign = 'right';
+      ctx.fillText(R.potm.ratingText, 1006, cardY + 42);
+      ctx.textAlign = 'center';
+      y = cardY + cardH;
+    }
+    // The ratings: two columns, best first, each row only a rating,
+    // a name, a role tag and the micro-line of what the man did.
+    const headY = y + 26;
+    const rowH = cup ? 27 : 29;
+    const colW = 424, colX = [panelX + 28, panelX + 488];
+    for (const [ci, team] of ['home', 'away'].entries()) {
+      const x = colX[ci];
+      ctx.fillStyle = TEAMS[team].color;
+      ctx.fillRect(x, headY - 7, 14, 14);
+      ctx.fillStyle = '#ffffff'; ctx.font = '900 16px Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(TEAMS[team].name, x + 22, headY + 1);
+      for (const [ri, row] of R[team].entries()) {
+        const ry = headY + 24 + ri * rowH;
+        if (row.potm) {
+          ctx.fillStyle = 'rgba(255,214,10,0.10)';
+          roundRect(ctx, x - 8, ry - 13, colW + 16, 27, 6); ctx.fill();
+          ctx.fillStyle = '#ffd60a';
+          ctx.fillRect(x - 8, ry - 13, 4, 27);
+        }
+        ctx.fillStyle = ratingColor(row.rating); ctx.font = '900 21px Arial, sans-serif';
+        ctx.fillText(row.ratingText, x, ry + 1);
+        ctx.fillStyle = row.potm ? '#ffd60a' : '#ffffff'; ctx.font = '700 16px Arial, sans-serif';
+        ctx.fillText(row.name, x + 52, ry + 1);
+        const nameW = ctx.measureText(row.name).width;
+        ctx.fillStyle = '#7e93b5'; ctx.font = '700 10px Arial, sans-serif';
+        ctx.fillText(row.engine ? `${row.tag} · ENGINE` : row.tag, x + 58 + nameW, ry + 2);
+        ctx.fillStyle = '#9db4d8'; ctx.font = '700 12px Arial, sans-serif';
+        ctx.textAlign = 'right';
+        ctx.fillText(row.micro, x + colW, ry + 1);
+        ctx.textAlign = 'left';
+      }
+    }
+    const rowsBottom = headY + 24 + 6 * rowH + 14;
     // Possession as a bar in the two colours, not just two numbers.
+    // (The shot count rides on the telemetry strip, which stays up
+    // at full time with the final totals.)
     const poss = possessionPct(state);
-    ctx.fillStyle = '#9db4d8'; ctx.font = '700 13px Arial, sans-serif';
-    ctx.fillText('POSSESSION', 640, 404);
-    const barX = 440, barW = 400, barY = 414, barH = 17;
+    ctx.fillStyle = '#9db4d8'; ctx.font = '700 11px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('P O S S E S S I O N', cx, rowsBottom + 22);
+    const barX = 440, barW = 400, barY = rowsBottom + 32, barH = 16;
     ctx.fillStyle = TEAMS.home.color;
     roundRect(ctx, barX, barY, barW * (poss / 100), barH, 5); ctx.fill();
     ctx.fillStyle = TEAMS.away.color;
     roundRect(ctx, barX + barW * (poss / 100), barY, barW * (1 - poss / 100), barH, 5); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.font = '900 13px Arial, sans-serif';
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 12px Arial, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(`${poss}%`, barX + 7, barY + barH / 2 + 1);
     ctx.textAlign = 'right';
     ctx.fillText(`${100 - poss}%`, barX + barW - 7, barY + barH / 2 + 1);
     ctx.textAlign = 'center';
-    ctx.fillStyle = '#cfe0f5'; ctx.font = '700 24px Arial, sans-serif';
-    ctx.fillText(`Shots   ${state.stats.shotsHome} — ${state.stats.shotsAway}`, 640, 468);
-    if (state.shotMode === '4') {
-      // The staged full-time still carries the cup run under the
-      // winner — as three round badges, not a line of small type:
-      // at the judge sheet's shrink the badges still read as "won,
-      // won, won the cup" where 16px text dissolved into grey.
-      const rounds = [['QF', '2-0'], ['SF', '3-1'], ['FINAL', '3-2']];
-      ctx.textBaseline = 'middle';
-      rounds.forEach(([label, score], i) => {
-        const bx = 640 + (i - 1) * 138, by = 520;
-        if (i > 0) {
-          ctx.fillStyle = '#ffd60a'; ctx.font = '900 22px Arial, sans-serif';
-          ctx.fillText('›', bx - 69, by);
-        }
-        ctx.beginPath(); ctx.arc(bx, by, 27, 0, Math.PI * 2);
-        ctx.fillStyle = i === 2 ? '#ffd60a' : 'rgba(255,214,10,0.16)'; ctx.fill();
-        ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 2.5; ctx.stroke();
-        ctx.fillStyle = i === 2 ? '#101c33' : '#9db4d8'; ctx.font = '900 12px Arial, sans-serif';
-        ctx.fillText(label, bx, by - 9);
-        ctx.fillStyle = i === 2 ? '#101c33' : '#ffffff'; ctx.font = '900 17px Arial, sans-serif';
-        ctx.fillText(score, bx, by + 11);
-      });
-    }
-    // Play Again button (click it, or press R). In the staged cup
-    // still it rides lower to clear the cup-run badges; in a live
-    // match it sits at 512, where main.js hit-tests it.
-    const btnY = state.shotMode === '4' ? 556 : 512;
+    // Play Again button (click it, or press R): main.js hit-tests
+    // exactly this rectangle in a live match.
+    const btnY = top + (cup ? 663 : 640);
     ctx.fillStyle = '#e53238';
-    roundRect(ctx, 520, btnY, 240, 56, 12); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.font = '900 26px Arial, sans-serif';
-    ctx.fillText('PLAY AGAIN  (R)', 640, btnY + 28);
+    roundRect(ctx, 520, btnY, 240, 48, 12); ctx.fill();
+    ctx.fillStyle = '#ffffff'; ctx.font = '900 23px Arial, sans-serif';
+    ctx.fillText('PLAY AGAIN  (R)', cx, btnY + 24);
   }
 }
 

@@ -5,6 +5,7 @@
 // the players to them.
 import { GOAL_CY, PITCH, SHOT_RANGE, TEAMS, playerName } from './config.js';
 import { countTackle, doPass, doShoot, filePass, kickBall } from './ball.js';
+import { pstatOf } from './ratings.js';
 import { setTicker } from './match.js';
 import { goalkeeperOf, movePlayerToward, teamOf } from './players.js';
 import { coverShadowTarget, pressRunTarget, pressingAssignment, spacedTarget, supportRunTarget, teamPhase, teamShapeTarget, updateTeamTactics } from './tactics.js';
@@ -60,7 +61,7 @@ function distributeFromKeeper(state, gk) {
   const punt = d > 320;
   const speed = punt ? 660 : Math.max(380, Math.min(560, d * 1.8));
   ball.lastTouch = gk.team;
-  filePass(state, gk.team); // an outlet is a pass like any other: the strip counts it
+  filePass(state, gk.team, gk); // an outlet is a pass like any other: the strip counts it
   kickBall(state, ball, (dx / d) * speed, (dy / d) * speed, punt ? 300 : 70);
   // Nobody traps it the instant it leaves his hands — but the window is
   // half the flight time, so the intended receiver CAN collect a short
@@ -121,6 +122,18 @@ function updateGoalkeeper(state, gk, dt) {
     const sp = Math.hypot(ball.vx, ball.vy);
     const goalbound = gk.team === 'home' ? ball.vx < 0 : ball.vx > 0;
     if ((goalbound && sp < 620) || sp < 520) {
+      // The keeper's record (ratings.js): a save is credited once
+      // per shot, and only against a shot the game actually filed —
+      // gathering a back-pass or a loose roller is not a save. The
+      // shot's xG goes on his faced sheet, so the full-time rating
+      // can price the goals his hands prevented.
+      const ls = state.lastShot;
+      if (ls && ls.team !== gk.team && !ls.gkCredited && state.now - ls.at < 6) {
+        ls.gkCredited = true;
+        const grec = pstatOf(state, gk);
+        grec.saves++;
+        grec.xgFaced += ls.xg;
+      }
       if (sp > 300 && goalbound && (!state.ticker || state.now > state.ticker.until - 1.2)) {
         setTicker(state, `BIG SAVE — ${TEAMS[gk.team].short} GK ${playerName(gk)}`,
           `${TEAMS[gk.team].name} KEEPER DENIES THE SHOT`, TEAMS[gk.team].color, 3.0);
@@ -201,7 +214,7 @@ function presserTackle(state, tackler, carrier, dt, rate) {
   // in means a slide, arriving upright means a lunge.
   tackler.pose = tackler.sprinting ? 'slide' : 'lunge';
   tackler.poseT = tackler.sprinting ? 0.5 : 0.4;
-  countTackle(state, tackler.team);
+  countTackle(state, tackler.team, tackler);
   carrier.stagger = 0.4;
   const ball = state.ball;
   ball.lastTouch = tackler.team;

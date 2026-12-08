@@ -8,8 +8,9 @@
 // match.js counts the shots, and the stamina is the carrier's own
 // tank (players.js). Nothing on the strip is staged or decorative —
 // leave the game running and the numbers move. At the whistle the
-// strip comes down with the rest of the broadcast furniture, behind
-// the full-time panel that carries the final figures.
+// rest of the broadcast furniture comes down, but the strip stays up
+// with the final counts: the full-time panel sits above it, so the
+// match's totals line the bottom of the screen it ended on.
 import { STAMINA_MAX, TEAMS, playerName } from './config.js';
 import { controlledPlayer } from './players.js';
 
@@ -63,21 +64,21 @@ export function createTelemetry(stage) {
   }
 
   function update(state) {
-    // Down at full time, with the radar and the momentum strip: the
-    // panel behind it prints the final numbers itself.
-    if (state.phase === 'fulltime') { root.style.display = 'none'; lastKey = ''; return; }
     root.style.display = 'flex';
     const s = state.stats;
-    const c = carrierOf(state);
+    const over = state.phase === 'fulltime';
+    const c = over ? null : carrierOf(state);
     const stam = c ? Math.max(0, Math.round((c.stamina / STAMINA_MAX) * 100)) : null;
     const key = [s.passAttHome, s.passOkHome, s.passAttAway, s.passOkAway,
       s.tackHome, s.tackAway, s.shotsHome, s.shotsAway,
-      c ? c.num : '-', stam].join('|');
+      c ? c.num : '-', stam, over].join('|');
     if (key === lastKey) return;
     lastKey = key;
     homeEl.innerHTML = sideText('home', s);
     awayEl.innerHTML = sideText('away', s);
-    if (c && stam !== null) {
+    if (over) {
+      midEl.textContent = 'FULL TIME';
+    } else if (c && stam !== null) {
       const col = stam > 50 ? '#69db7c' : stam >= 25 ? '#ffd43b' : '#ff8787';
       midEl.innerHTML = `No.${c.num} ${playerName(c)} · STAM <span class="stam" style="color:${col}">${stam}%</span>`;
     } else {
