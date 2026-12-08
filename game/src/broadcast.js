@@ -57,6 +57,7 @@ export function createBroadcast(stage) {
   const tickTitle = root.querySelector('.ticker .title');
   const tickSub = root.querySelector('.ticker .sub');
   let lastTickKey = '';
+  let tickStart = 0; // when the current ticker's text was filed (state.now)
 
   function drawMomentum(state) {
     g.clearRect(0, 0, MOM_W, MOM_H);
@@ -103,13 +104,26 @@ export function createBroadcast(stage) {
       const key = `${t.title}|${t.sub}`;
       if (key !== lastTickKey) {
         lastTickKey = key;
+        tickStart = state.now;
         tickTitle.textContent = t.title;
         tickSub.textContent = t.sub;
         tickBar.style.background = t.color || '#ffd60a';
       }
-      // Fade in fast, hold, then fade out over the last half second.
+      // Hold, then fade out over the last half second. On the way in
+      // the strap slides up into place over a third of a second,
+      // fading as it comes — except in a staged still, where the
+      // ticker sits already home, exactly as it was posed.
       const remain = t.until - state.now;
-      ticker.style.opacity = remain < 0.5 ? String(Math.max(0, remain / 0.5)) : '1';
+      let op = remain < 0.5 ? Math.max(0, remain / 0.5) : 1;
+      let slide = 0;
+      if (!state.shotMode) {
+        const age = state.now - tickStart;
+        const sp = Math.min(1, age / 0.3);
+        slide = (1 - sp) * (1 - sp) * 30;
+        op = Math.min(op, Math.min(1, age / 0.12));
+      }
+      ticker.style.opacity = String(op);
+      ticker.style.transform = `translateX(-50%) translateY(${slide}px)`;
       ticker.style.display = 'flex';
     } else {
       ticker.style.display = 'none';
