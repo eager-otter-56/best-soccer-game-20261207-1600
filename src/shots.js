@@ -86,8 +86,15 @@ export function applyShot(state, id) {
     setControlled(state, mf);
   } else if (id === '3') {
     // The goal: ball in the net, GOAL! banner, crowd jumping, 3-1.
+    // The banner credits the scorer: the forward struck it at 02:52,
+    // 104 KM/H off a chance worth xG 0.41, laid on by the pivot.
     poseKickoff(state, 3, 1, 172);
     state.phase = 'goal'; state.phaseT = 1.1; state.goalScorer = 'home';
+    state.goalInfo = {
+      player: state.players.find((p) => p.team === 'home' && p.num === 5),
+      time: 172, speedKmh: 104, xg: 0.41,
+      assist: state.players.find((p) => p.team === 'home' && p.num === 4),
+    };
     place(state, 'home', 1, PITCH.x + 16, GOAL_CY);
     place(state, 'home', 2, 480, 480);
     place(state, 'home', 3, 760, 280);

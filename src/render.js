@@ -3,7 +3,7 @@
 // and dotted flight trail, the always-on scoreboard, and the GOAL! /
 // FULL TIME screens. Everything is drawn from state, nothing is an image.
 import { BOARD_H, GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
-import { clockText, possessionPct } from './match.js';
+import { clockText, goalInfoText, possessionPct } from './match.js';
 
 const STRIPES = 12;
 
@@ -466,15 +466,22 @@ function drawBanners(ctx, state) {
     ctx.translate(VIEW_W / 2, 205);
     ctx.scale(pop, pop);
     ctx.fillStyle = 'rgba(16,28,51,0.78)';
-    roundRect(ctx, -170, -46, 340, 92, 14); ctx.fill();
+    roundRect(ctx, -200, -58, 400, 116, 14); ctx.fill();
     ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
-    roundRect(ctx, -170, -46, 340, 92, 14); ctx.stroke();
+    roundRect(ctx, -200, -58, 400, 116, 14); ctx.stroke();
     ctx.fillStyle = '#ffd60a';
     ctx.font = '900 46px Arial, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('GOAL!', 0, -8);
+    ctx.fillText('GOAL!', 0, -26);
     ctx.fillStyle = '#ffffff'; ctx.font = '700 18px Arial, sans-serif';
-    ctx.fillText(state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!', 0, 28);
+    ctx.fillText(state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!', 0, 10);
+    // The scorer line: who struck it, when, how hard, from how good a
+    // chance — and who laid it on, when a pass fed him.
+    const scorerLine = goalInfoText(state);
+    if (scorerLine) {
+      ctx.fillStyle = '#ffd60a'; ctx.font = '700 15px Arial, sans-serif';
+      ctx.fillText(scorerLine, 0, 38);
+    }
     ctx.restore();
   }
   if (state.restartNoticeT > 0 && state.phase === 'play') {

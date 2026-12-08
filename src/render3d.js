@@ -8,7 +8,7 @@
 // screen in 2D) points down -z, so the broadcast camera sitting south of
 // the pitch sees the game the same way round as the 2D view.
 import { GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
-import { clockText, possessionPct } from './match.js';
+import { clockText, goalInfoText, possessionPct } from './match.js';
 
 const S = 10; // game pixels per world unit
 const CX = PITCH.x + PITCH.w / 2;
@@ -43,10 +43,11 @@ function buildHud(stage) {
     #hud3d .bar .score .h { color:#ff6b6e; } #hud3d .bar .score .a { color:#6ea8ff; }
     #hud3d .bar .clock { position:absolute; right:24px; top:0; line-height:56px; font-weight:900; font-size:38px;
       font-family:"Courier New", monospace; color:#ffd60a; }
-    #hud3d .goal { position:absolute; left:470px; top:150px; width:340px; padding:10px 0 14px; text-align:center;
+    #hud3d .goal { position:absolute; left:425px; top:150px; width:430px; padding:10px 0 14px; text-align:center;
       background:rgba(16,28,51,0.82); border:3px solid #ffd60a; border-radius:14px; display:none; }
     #hud3d .goal .big { font-weight:900; font-size:46px; color:#ffd60a; line-height:1.05; }
     #hud3d .goal .sub { font-weight:700; font-size:18px; color:#fff; }
+    #hud3d .goal .scorer { margin-top:4px; font-weight:700; font-size:15px; color:#ffd60a; white-space:nowrap; }
     #hud3d .notice { position:absolute; left:530px; top:146px; width:220px; height:40px; line-height:40px; text-align:center;
       background:rgba(16,28,51,0.85); border-radius:10px; font-weight:700; font-size:20px; color:#fff; display:none; }
     #hud3d .help { position:absolute; left:24px; bottom:8px; padding:5px 12px; background:rgba(10,18,32,0.8);
@@ -79,7 +80,7 @@ function buildHud(stage) {
     <div class="bar"><span class="cup">3-MIN CUP</span>
       <span class="score"><span class="h">COMETS</span> <span class="nums">0 — 0</span> <span class="a">WAVES</span></span>
       <span class="clock">00:00</span></div>
-    <div class="goal"><div class="big">GOAL!</div><div class="sub"></div></div>
+    <div class="goal"><div class="big">GOAL!</div><div class="sub"></div><div class="scorer"></div></div>
     <div class="notice"></div>
     <div class="help">WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player</div>
     <div class="gauge"><div class="lab">POWER</div><div class="track"><i></i></div></div>
@@ -94,6 +95,7 @@ function buildHud(stage) {
     clock: hud.querySelector('.clock'),
     goal: hud.querySelector('.goal'),
     goalSub: hud.querySelector('.goal .sub'),
+    goalScorer: hud.querySelector('.goal .scorer'),
     notice: hud.querySelector('.notice'),
     help: hud.querySelector('.help'),
     gauge: hud.querySelector('.gauge'),
@@ -894,6 +896,7 @@ export function createRenderer3D(canvas) {
       hud.goal.style.display = 'block';
       hud.goal.style.transform = `scale(${pop})`;
       hud.goalSub.textContent = state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!';
+      hud.goalScorer.textContent = goalInfoText(state);
     } else hud.goal.style.display = 'none';
     // Restart notice.
     if (state.restartNoticeT > 0 && state.phase === 'play') {
