@@ -72,6 +72,17 @@ export function teamShapeTarget(state, p, phase) {
   if (phase === 'possession') {
     x += atk * SHAPE_PUSH_WITH_BALL;
     y = GOAL_CY + (y - GOAL_CY) * WIDEN_WITH_BALL;
+    // Weak-side width: when the ball is worked down one flank, the
+    // far-side defender does NOT slide across with the block — he holds
+    // the far touchline, so the switch of play always has somewhere to
+    // go and the pitch stays as wide as it can be.
+    if (p.role === 'DF') {
+      const ballSide = Math.sign(ball.y - GOAL_CY);
+      const mySide = Math.sign(spot.y - GOAL_CY);
+      if (ballSide !== 0 && mySide !== 0 && ballSide !== mySide && Math.abs(ball.y - GOAL_CY) > 70) {
+        y = GOAL_CY + mySide * (PITCH.h / 2 - 44);
+      }
+    }
   } else if (phase === 'defending' || phase === 'counterpress') {
     x -= atk * SHAPE_DROP_WITHOUT_BALL;
     y = GOAL_CY + (y - GOAL_CY) * COMPACT_WITHOUT_BALL;
@@ -99,6 +110,30 @@ export function pressingAssignment(state, teamKey) {
     .filter((p) => p.role !== 'GK' && !p.controlled)
     .sort((a, b) => Math.hypot(a.x - ball.x, a.y - ball.y) - Math.hypot(b.x - ball.x, b.y - ball.y));
   return { presser: candidates[0] || null, cover: candidates[1] || null };
+}
+
+// Where the presser runs: not the straight line at the carrier, which
+// leaves every lane open behind him, but an arc that bends in from the
+// goal side. Far away he aims at a point past the ball toward his own
+// goal, swung out to his own side, so his path curves; close in, the
+// aim settles on the ball itself and he arrives goal-side, with the
+// return lane into the middle already shut by the line he took.
+export function pressRunTarget(state, teamKey, p) {
+  const ball = state.ball;
+  const dx = ball.x - p.x, dy = ball.y - p.y;
+  const d = Math.hypot(dx, dy);
+  if (d < 80) return { x: ball.x, y: ball.y };
+  let ux = ownGoalX(teamKey) - ball.x, uy = GOAL_CY - ball.y;
+  const ud = Math.hypot(ux, uy) || 1;
+  ux /= ud; uy /= ud;
+  // The perpendicular swing goes to whichever side the presser is
+  // already on, so he bows outward first and cuts in as he arrives.
+  const side = Math.sign(dx * uy - dy * ux) || 1;
+  const bend = Math.min(64, d * 0.3);
+  return {
+    x: clamp(ball.x + ux * bend * 0.45 + -uy * side * bend * 0.4, PITCH.x + 20, PITCH.x + PITCH.w - 20),
+    y: clamp(ball.y + uy * bend * 0.45 + ux * side * bend * 0.4, PITCH.y + 20, PITCH.y + PITCH.h - 20),
+  };
 }
 
 // The cover man's spot: goal-side of the ball, on the line to his own
@@ -141,10 +176,13 @@ export function spacedTarget(state, p, t) {
 // - the forward runs in behind the deepest defender, on the diagonal
 //   away from the side the carrier is working;
 // - a defender stays wide and a little deep — the safe build-up outlet
-//   that stretches the press sideways;
-// - anyone else takes the triangle: level with the carrier, a touch
-//   behind him, on whichever side has more room, so there is always a
-//   passing angle that is not the straight line being pressed.
+//   that stretches the press sideways. (A third-man run diagonally
+//   behind the carrier was tried and measured: pass receivers ended up
+//   closer to their markers, not further, so it was dropped.);
+// - the midfielder drops between the two defenders when one of them
+//   carries the ball out — the pivot making himself the spare man in
+//   the build-up — and otherwise takes the triangle: level with the
+//   carrier, a touch behind him, on whichever side has more room.
 export function supportRunTarget(state, p) {
   const ball = state.ball;
   const carrier = ball.owner;
@@ -171,6 +209,18 @@ export function supportRunTarget(state, p) {
     return {
       x: clamp(carrier.x - atk * 130, PITCH.x + 30, PITCH.x + PITCH.w - 30),
       y: GOAL_CY + side * (PITCH.h / 2 - 46),
+    };
+  }
+
+  if (carrier.role === 'DF') {
+    // The pivot drops in: between the two defenders, a step behind the
+    // carrier's line, so the build-up has a spare man in the middle
+    // instead of a midfielder marked out of it further upfield.
+    const dfs = teamOf(state, p.team).filter((q) => q.role === 'DF');
+    const midY = dfs.length === 2 ? (dfs[0].y + dfs[1].y) / 2 : GOAL_CY;
+    return {
+      x: clamp(carrier.x - atk * 66, PITCH.x + 30, PITCH.x + PITCH.w - 30),
+      y: clamp(midY + (GOAL_CY - midY) * 0.25, PITCH.y + 34, PITCH.y + PITCH.h - 34),
     };
   }
 

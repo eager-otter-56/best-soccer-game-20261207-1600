@@ -1,7 +1,7 @@
 // Match state: the clock, the score, kick-offs, throw-ins / goal kicks /
 // corners, goal celebrations and the full-time whistle. The match always
 // ends: at 03:00 the whistle blows and the FULL TIME screen takes over.
-import { GOAL_CY, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, MATCH_SECONDS, PITCH } from './config.js';
+import { GOAL_CY, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, MATCH_SECONDS, PITCH, playerName } from './config.js';
 import { createBall, goalCheck } from './ball.js';
 import { createPlayers, formationSpot, goalkeeperOf, setControlled } from './players.js';
 
@@ -13,6 +13,9 @@ export function createMatch(audio) {
     phase: 'play', // play | goal | fulltime
     phaseT: 0,
     goalScorer: null,
+    lastPass: null, // {from, to, team, at} — set by ball.js doPass
+    lastShot: null, // {player, team, at, time, speedKmh, xg, assist} — ball.js doShoot
+    goalInfo: null, // the settled scorer line for the goal being celebrated
     players: createPlayers(),
     ball: createBall(),
     audio,
@@ -34,6 +37,7 @@ export function createMatch(audio) {
 }
 
 export function resetForKickoff(state, kickingTeam) {
+  state.goalInfo = null;
   // Everyone back to formation; the kicking team's forward takes the ball.
   for (const p of state.players) {
     const idx = state.players.indexOf(p);
@@ -118,6 +122,22 @@ export function updateMatch(state, dt) {
   if (goal) {
     if (goal === 'home') state.scoreHome++; else state.scoreAway++;
     state.goalScorer = goal;
+    // Settle the scorer line for the banner: the shot that was filed
+    // away in ball.js when it left the boot, if it was this team's and
+    // still fresh; otherwise the team's forward takes the credit with
+    // no figures attached (a deflection, a keeper's fumble).
+    const ls = state.lastShot;
+    if (ls && ls.team === goal && state.now - ls.at < 6) {
+      state.goalInfo = {
+        player: ls.player, time: ls.time,
+        speedKmh: ls.speedKmh, xg: ls.xg, assist: ls.assist,
+      };
+    } else {
+      state.goalInfo = {
+        player: state.players.find((p) => p.team === goal && p.role === 'FW'),
+        time: state.time, speedKmh: null, xg: null, assist: null,
+      };
+    }
     state.phase = 'goal';
     state.phaseT = 0;
     state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0;
@@ -141,6 +161,24 @@ export function updateMatch(state, dt) {
 export function clockText(state) {
   const t = Math.floor(state.time);
   return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+
+export function secondsText(seconds) {
+  const t = Math.max(0, Math.floor(seconds));
+  return `${String(Math.floor(t / 60)).padStart(2, '0')}:${String(t % 60).padStart(2, '0')}`;
+}
+
+// The scorer line both renderers print under the GOAL! banner:
+// "No.5 RYO · 02:34 · 104 KM/H · xG 0.41 · AST No.4 KAI" — the figures
+// and the assist appear only when the goal really came from a filed shot.
+export function goalInfoText(state) {
+  const gi = state.goalInfo;
+  if (!gi || !gi.player) return '';
+  let s = `No.${gi.player.num} ${playerName(gi.player)} · ${secondsText(gi.time)}`;
+  if (gi.speedKmh) s += ` · ${gi.speedKmh} KM/H`;
+  if (gi.xg) s += ` · xG ${gi.xg.toFixed(2)}`;
+  if (gi.assist) s += ` · AST No.${gi.assist.num} ${playerName(gi.assist)}`;
+  return s;
 }
 
 export function possessionPct(state) {

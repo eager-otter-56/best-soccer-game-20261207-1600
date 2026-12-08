@@ -1,7 +1,7 @@
 // Ball physics and kicks: linear-ish friction with a minimum roll speed,
 // a pseudo-height (z) for rising shots, goal-line detection that runs
 // before any goalkeeper collision, and lead passes / tackles.
-import { BALL_FRICTION, BALL_MIN_ROLL, BALL_MAX_SPEED, BALL_R, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, PASS_SPEED, PITCH, SHOT_SPEED, TACKLE_RANGE } from './config.js';
+import { BALL_FRICTION, BALL_MIN_ROLL, BALL_MAX_SPEED, BALL_R, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, GOAL_CY, PASS_SPEED, PITCH, SHOT_SPEED, TACKLE_RANGE } from './config.js';
 
 export function createBall() {
   return {
@@ -57,11 +57,32 @@ export function doPass(state, passer) {
   const d = Math.hypot(dx, dy) || 1;
   const speed = Math.min(PASS_SPEED, Math.max(320, d * 1.7));
   ball.lastTouch = passer.team;
+  // Remember who fed whom: if the receiver shoots at once, the goal
+  // banner can credit the assist as well as the scorer (match.js).
+  state.lastPass = { from: passer, to: pick.player, team: passer.team, at: state.now };
   kickBall(state, ball, (dx / d) * speed, (dy / d) * speed, 0);
   ball.targetLine = { x1: passer.x, y1: passer.y, x2: pick.tx, y2: pick.ty };
   ball.targetLineT = 0.45;
   state.audio.kick(0.5);
   return true;
+}
+
+// The broadcast numbers for a shot, worked out at the moment it leaves
+// the boot: a speed in km/h (the pitch reads as roughly 40 m long, so a
+// full-power strike comes out a shade over 100) and a simple expected-
+// goals figure from the distance and the angle the goal mouth subtends.
+export function shotFigures(ball, shooter, power) {
+  const goalX = shooter.team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
+  const speedPx = SHOT_SPEED * power;
+  const speedKmh = Math.round(speedPx * 0.13);
+  const dGoal = Math.hypot(goalX - ball.x, GOAL_CY - ball.y);
+  const a1 = Math.atan2(GOAL_Y0 - ball.y, goalX - ball.x);
+  const a2 = Math.atan2(GOAL_Y1 - ball.y, goalX - ball.x);
+  let angle = Math.abs(a2 - a1);
+  if (angle > Math.PI) angle = Math.PI * 2 - angle;
+  const xg = Math.max(0.01, Math.min(0.95,
+    0.9 * Math.exp(-dGoal / 620) * (0.35 + 0.65 * Math.min(1, angle / 0.5))));
+  return { speedKmh, xg };
 }
 
 // K (or Space release): shoot at the opponent goal, the ball rising off the
@@ -80,6 +101,17 @@ export function doShoot(state, shooter, power) {
   const d = Math.hypot(dx, dy) || 1;
   const p = Math.max(0.45, Math.min(1, power || 0.8));
   ball.lastTouch = shooter.team;
+  // File the shot away for the goal banner: who struck it, at what clock,
+  // how hard, from how good a chance — and who laid it on, when the pass
+  // that fed him was played to him within the last few seconds.
+  const fig = shotFigures(ball, shooter, p);
+  const lp = state.lastPass;
+  const assist = lp && lp.to === shooter && lp.team === shooter.team && state.now - lp.at <= 6
+    ? lp.from : null;
+  state.lastShot = {
+    player: shooter, team: shooter.team, at: state.now, time: state.time,
+    speedKmh: fig.speedKmh, xg: fig.xg, assist,
+  };
   kickBall(state, ball, (dx / d) * SHOT_SPEED * p, (dy / d) * SHOT_SPEED * p, 260 * p);
   if (shooter.team === 'home') state.stats.shotsHome++; else state.stats.shotsAway++;
   state.audio.kick(1);

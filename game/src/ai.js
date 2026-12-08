@@ -6,7 +6,7 @@
 import { GOAL_CY, PITCH, SHOT_RANGE } from './config.js';
 import { doPass, doShoot, kickBall } from './ball.js';
 import { goalkeeperOf, movePlayerToward, teamOf } from './players.js';
-import { coverShadowTarget, pressingAssignment, spacedTarget, supportRunTarget, teamPhase, teamShapeTarget, updateTeamTactics } from './tactics.js';
+import { coverShadowTarget, pressRunTarget, pressingAssignment, spacedTarget, supportRunTarget, teamPhase, teamShapeTarget, updateTeamTactics } from './tactics.js';
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
 
@@ -140,7 +140,10 @@ function defendOffBall(state, teamKey, dt) {
   for (const p of teamOf(state, teamKey)) {
     if (p.role === 'GK' || p.controlled) continue;
     if (!keeperHolds && p === presser) {
-      movePlayerToward(p, ball.x, ball.y, dt, true);
+      // The hunt is a curved run, not a beeline: tactics.js bends it in
+      // from the goal side so a passing lane closes as he arrives.
+      const t = pressRunTarget(state, teamKey, p);
+      movePlayerToward(p, t.x, t.y, dt, true);
     } else if (!keeperHolds && p === cover) {
       const counterpressing = phase === 'counterpress';
       const t = spacedTarget(state, p, coverShadowTarget(state, teamKey, counterpressing));

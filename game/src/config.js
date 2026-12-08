@@ -31,6 +31,14 @@ export const TEAMS = {
   away: { key: 'away', name: 'WAVES', short: 'WAV', color: '#2b6fe0', dark: '#173f8a', trim: '#ffffff', attack: -1 },
 };
 
+// Shirt names, by team and number: the goal banner credits the scorer by
+// name ("No.5 RYO"), so every man needs one, and no name serves two teams.
+export const PLAYER_NAMES = {
+  home: { 1: 'TAKU', 2: 'REN', 3: 'SHO', 4: 'KAI', 5: 'RYO' },
+  away: { 1: 'JUN', 2: 'SORA', 3: 'RUI', 4: 'KEI', 5: 'DAN' },
+};
+export function playerName(p) { return PLAYER_NAMES[p.team][p.num] || ''; }
+
 // 2-1-1 formation spots, as fractions of the pitch (x measured from the team's
 // own goal, so the same table serves both teams by mirroring). The two
 // defenders share a line; the midfielder is the pivot between them and
