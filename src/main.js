@@ -6,7 +6,10 @@
 // picks the 2D view; if WebGL is unavailable the game falls back to it.
 //
 // MECHANICS (each lives in the file named): a pre-match title card
-// waits for a click or Enter before kick-off (title.js); 7-a-side in a 3-2-1 —
+// waits for a click or Enter before kick-off, and offers the game's
+// two modes — POCKET 7-a-side and REAL 11, eleven a side on a
+// real-proportioned pitch under a broadcast side camera (title.js,
+// config.js settles the mode at load); 7-a-side in a 3-2-1 —
 // charged shots — hold Space to fill the power gauge, release to shoot
 // (ball.js); stamina — sprinting drains it and an empty tank slows a
 // man down (players.js); counter-press and support runs — tactics.js

@@ -3,7 +3,7 @@
 // Every man is a dot in his team's colour, the ball is a white dot, and
 // the player under the user's control wears a yellow ring — the whole
 // shape of the game, readable at a glance without leaving the action.
-import { PITCH, TEAMS } from './config.js';
+import { MARK, PITCH, TEAMS } from './config.js';
 
 const W = 184, H = 132;
 const PAD_X = 8, PAD_TOP = 18, PAD_BOT = 6;
@@ -41,7 +41,7 @@ export function createRadar(stage) {
     g.moveTo(PAD_X + PW / 2, PAD_TOP); g.lineTo(PAD_X + PW / 2, PAD_TOP + PH);
     g.stroke();
     g.beginPath(); g.arc(PAD_X + PW / 2, PAD_TOP + PH / 2, 11, 0, Math.PI * 2); g.stroke();
-    const boxW = (150 / PITCH.w) * PW, boxH = (260 / PITCH.h) * PH;
+    const boxW = (MARK.boxD / PITCH.w) * PW, boxH = (MARK.boxW / PITCH.h) * PH;
     g.strokeRect(PAD_X, PAD_TOP + PH / 2 - boxH / 2, boxW, boxH);
     g.strokeRect(PAD_X + PW - boxW, PAD_TOP + PH / 2 - boxH / 2, boxW, boxH);
     // The men: team-colour dots, keepers hollow so the last line reads.

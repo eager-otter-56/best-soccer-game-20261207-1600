@@ -3,7 +3,7 @@
 // else stands and runs is tactics.js's department: this file asks it for
 // the shape, the pressing assignment and the support runs, then moves
 // the players to them.
-import { GOAL_CY, PITCH, SHOT_RANGE, TEAMS, playerName } from './config.js';
+import { GOAL_CY, GOAL_W, PITCH, REAL_MODE, SHOT_RANGE, TEAMS, playerName } from './config.js';
 import { countTackle, doPass, doShoot, filePass, kickBall } from './ball.js';
 import { pstatOf } from './ratings.js';
 import { setTicker } from './match.js';
@@ -75,7 +75,10 @@ function distributeFromKeeper(state, gk) {
 function updateGoalkeeper(state, gk, dt) {
   const ball = state.ball;
   const goalX = gk.team === 'home' ? PITCH.x + 14 : PITCH.x + PITCH.w - 14;
-  const targetY = clamp(ball.y, GOAL_CY - 62, GOAL_CY + 62);
+  // He patrols his own mouth, however wide the mode paints it: the
+  // pocket game's 150px goal gives the 62 he has always shuffled
+  // across, REAL 11's true 7.32m mouth a narrower beat.
+  const targetY = clamp(ball.y, GOAL_CY - (GOAL_W / 2 - 13), GOAL_CY + (GOAL_W / 2 - 13));
 
   // Holding the ball — caught it, trapped a slow roller, or took a goal
   // kick: after a short beat he MUST distribute it. The old code only
@@ -101,7 +104,7 @@ function updateGoalkeeper(state, gk, dt) {
   if (incoming) {
     // Dive toward the ball's line: a burst straight at the interception point.
     const t = clamp((goalX - ball.x) / (ball.vx || 1), 0, 0.6);
-    movePlayerToward(gk, goalX + (ball.vx > 0 ? 10 : -10), clamp(ball.y + ball.vy * t, GOAL_CY - 80, GOAL_CY + 80), dt, true);
+    movePlayerToward(gk, goalX + (ball.vx > 0 ? 10 : -10), clamp(ball.y + ball.vy * t, GOAL_CY - (GOAL_W / 2 + 5), GOAL_CY + (GOAL_W / 2 + 5)), dt, true);
     // The dive is a body shape, not just a direction of travel: the
     // same pose the screenshot scenes stage, struck here in live play.
     gk.pose = 'dive'; gk.poseT = Math.max(gk.poseT || 0, 0.3);
@@ -117,11 +120,15 @@ function updateGoalkeeper(state, gk, dt) {
   // Anything harder beats him clean if it is on target: before this
   // split, nothing at shot speed could be stopped at all, because the
   // only hands the keeper had were the outfield trap rule (520).
+  // REAL 11's keeper guards a true-width goal, so his parry band is
+  // narrower there: a firm strike beats him clean more often, which
+  // the measured conversion rate (4–10% at first) said it had to.
+  const parryMax = REAL_MODE ? 575 : 620;
   if (!ball.owner && gk.stagger <= 0 && state.now >= (gk.noCatchUntil || 0) && ball.z < 60 &&
-      Math.hypot(gk.x - ball.x, gk.y - ball.y) < 20) {
+      Math.hypot(gk.x - ball.x, gk.y - ball.y) < (REAL_MODE ? 18 : 20)) {
     const sp = Math.hypot(ball.vx, ball.vy);
     const goalbound = gk.team === 'home' ? ball.vx < 0 : ball.vx > 0;
-    if ((goalbound && sp < 620) || sp < 520) {
+    if ((goalbound && sp < parryMax) || sp < 520) {
       // The keeper's record (ratings.js): a save is credited once
       // per shot, and only against a shot the game actually filed —
       // gathering a back-pass or a loose roller is not a save. The
