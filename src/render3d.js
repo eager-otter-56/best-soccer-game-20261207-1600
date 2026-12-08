@@ -37,16 +37,15 @@ function buildHud(stage) {
   style.textContent = `
     #hud3d { position:absolute; inset:0; pointer-events:none; font-family:Arial, sans-serif; overflow:hidden; }
     #hud3d .bug { position:absolute; left:24px; top:12px; display:flex; align-items:stretch; height:44px;
-      border:2px solid rgba(255,255,255,0.28); border-radius:8px; overflow:hidden; color:#fff;
-      box-shadow:0 2px 10px rgba(0,0,0,0.45); }
-    #hud3d .bug .chip { display:flex; align-items:center; padding:0 13px; font-weight:900; font-size:19px; letter-spacing:0.5px; }
+      border:2px solid rgba(229,50,56,0.8); border-radius:22px; overflow:hidden; color:#fff;
+      background:rgba(10,20,38,0.85); box-shadow:0 2px 10px rgba(0,0,0,0.45); }
+    #hud3d .bug .clock { display:flex; align-items:center; padding:0 13px; background:#eef1f4;
+      font-weight:900; font-size:22px; font-family:Arial, sans-serif; color:#0a1424; }
+    #hud3d .bug .clock.ftime { font-size:15px; letter-spacing:1px; }
+    #hud3d .bug .chip { display:flex; align-items:center; padding:0 12px; font-weight:900; font-size:19px; letter-spacing:0.5px; }
     #hud3d .bug .chip.h { background:#d81f26; }
     #hud3d .bug .chip.a { background:#0a4bd6; }
-    #hud3d .bug .nums { display:flex; align-items:center; padding:0 14px; background:#101c33; font-weight:900; font-size:24px; }
-    #hud3d .bug .clock { display:flex; align-items:center; padding:0 13px; background:#0a1424;
-      border-left:1px solid rgba(255,255,255,0.18); font-weight:900; font-size:24px;
-      font-family:"Courier New", monospace; color:#ffd60a; }
-    #hud3d .bug .clock.ftime { font-family:Arial, sans-serif; font-size:15px; letter-spacing:1px; }
+    #hud3d .bug .nums { display:flex; align-items:center; padding:0 14px; background:rgba(16,28,51,0.88); font-weight:900; font-size:24px; }
     #hud3d .goal { position:absolute; left:425px; top:150px; width:430px; padding:10px 0 14px; text-align:center;
       background:rgba(16,28,51,0.82); border:3px solid #ffd60a; border-radius:14px; display:none; }
     #hud3d .goal .big { font-weight:900; font-size:46px; color:#ffd60a; line-height:1.05; }
@@ -81,7 +80,7 @@ function buildHud(stage) {
   const hud = document.createElement('div');
   hud.id = 'hud3d';
   hud.innerHTML = `
-    <div class="bug"><span class="chip h">COMETS</span><span class="nums">0 — 0</span><span class="chip a">WAVES</span><span class="clock">00:00</span></div>
+    <div class="bug"><span class="clock">00:00</span><span class="chip h">COM</span><span class="nums">0 — 0</span><span class="chip a">WAV</span></div>
     <div class="goal"><div class="big">GOAL!</div><div class="sub"></div><div class="scorer"></div></div>
     <div class="notice"></div>
     <div class="help">WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player</div>
@@ -895,7 +894,7 @@ export function createRenderer3D(canvas) {
     const blink = lowTime && Math.floor(state.now * 2.5) % 2 === 0;
     hud.clock.textContent = ft ? 'FULL TIME' : clockText(state);
     hud.clock.classList.toggle('ftime', ft); // not 'ft': that class is the overlay's own
-    hud.clock.style.color = blink ? '#ff5a3c' : '#ffd60a';
+    hud.clock.style.color = blink ? '#e53238' : '#0a1424';
     // GOAL banner.
     if (state.phase === 'goal') {
       const pop = Math.min(1, state.phaseT * 4);

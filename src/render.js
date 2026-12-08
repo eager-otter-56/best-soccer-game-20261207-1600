@@ -431,11 +431,12 @@ function drawBall(ctx, state) {
   ctx.beginPath(); ctx.arc(b.x + r * 0.62, by + r * 0.35, r * 0.2, 0, Math.PI * 2); ctx.fill();
 }
 
-// The broadcast bug: a compact score graphic pinned to the top-left
-// corner, the way a TV director parks it — a red chip for the home
-// team, the score on dark, a blue chip for the visitors, then the
-// clock in its own darker segment. At the whistle the clock segment
-// reads FULL TIME; in the last minute the clock blinks red.
+// The broadcast bug: one rounded pill floating at the top-left, the
+// way a European TV director parks it — the clock first on a light
+// segment, then the home side's three-letter tag on red, the score on
+// translucent dark, the visitors' tag on blue, all inside a red-edged
+// pill. At the whistle the clock segment reads FULL TIME; in the last
+// minute the clock blinks red.
 function drawScoreboard(ctx, state) {
   const ft = state.phase === 'fulltime';
   const lowTime = MATCH_SECONDS - state.time <= LAST_MINUTE_WARN && !ft;
@@ -443,42 +444,42 @@ function drawScoreboard(ctx, state) {
   const x0 = 24, y0 = 12, h = 44, cy = y0 + h / 2;
   ctx.textBaseline = 'middle';
   // Segment widths are measured off the actual strings, so a two-digit
-  // score or the FULL TIME label widens the bug instead of spilling.
+  // score or the FULL TIME label widens the pill instead of spilling.
+  const clockStr = ft ? 'FULL TIME' : clockText(state);
+  ctx.font = ft ? '900 15px Arial, sans-serif' : '900 22px Arial, sans-serif';
+  const wClock = ctx.measureText(clockStr).width + 26;
   ctx.font = '900 19px Arial, sans-serif';
-  const wHome = ctx.measureText(TEAMS.home.name).width + 26;
-  const wAway = ctx.measureText(TEAMS.away.name).width + 26;
+  const wHome = ctx.measureText(TEAMS.home.short).width + 24;
+  const wAway = ctx.measureText(TEAMS.away.short).width + 24;
   ctx.font = '900 24px Arial, sans-serif';
   const wNums = ctx.measureText(`${state.scoreHome} — ${state.scoreAway}`).width + 28;
-  const clockStr = ft ? 'FULL TIME' : clockText(state);
-  ctx.font = ft ? '900 15px Arial, sans-serif' : '900 24px "Courier New", monospace';
-  const wClock = ctx.measureText(clockStr).width + 26;
-  const total = wHome + wNums + wAway + wClock;
-  // Paint the segments clipped to the bug's rounded outline.
+  const total = wClock + wHome + wNums + wAway;
+  // Paint the segments clipped to the pill's rounded outline.
   ctx.save();
-  roundRect(ctx, x0, y0, total, h, 8);
+  roundRect(ctx, x0, y0, total, h, h / 2);
   ctx.clip();
-  ctx.fillStyle = '#101c33';
-  ctx.fillRect(x0, y0, total, h);
+  ctx.fillStyle = '#eef1f4';
+  ctx.fillRect(x0, y0, wClock, h);
   ctx.fillStyle = TEAMS.home.color;
-  ctx.fillRect(x0, y0, wHome, h);
+  ctx.fillRect(x0 + wClock, y0, wHome, h);
+  ctx.fillStyle = 'rgba(16,28,51,0.88)';
+  ctx.fillRect(x0 + wClock + wHome, y0, wNums, h);
   ctx.fillStyle = TEAMS.away.color;
-  ctx.fillRect(x0 + wHome + wNums, y0, wAway, h);
-  ctx.fillStyle = 'rgba(0,0,0,0.35)';
-  ctx.fillRect(x0 + wHome + wNums + wAway, y0, wClock, h);
+  ctx.fillRect(x0 + wClock + wHome + wNums, y0, wAway, h);
   ctx.restore();
-  ctx.strokeStyle = 'rgba(255,255,255,0.35)'; ctx.lineWidth = 2;
-  roundRect(ctx, x0, y0, total, h, 8); ctx.stroke();
+  ctx.strokeStyle = 'rgba(229,50,56,0.8)'; ctx.lineWidth = 2;
+  roundRect(ctx, x0, y0, total, h, h / 2); ctx.stroke();
   // The words.
+  ctx.textAlign = 'center';
+  ctx.fillStyle = blink ? '#e53238' : '#0a1424';
+  ctx.font = ft ? '900 15px Arial, sans-serif' : '900 22px Arial, sans-serif';
+  ctx.fillText(clockStr, x0 + wClock / 2, cy + 1);
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 19px Arial, sans-serif';
-  ctx.textAlign = 'center';
-  ctx.fillText(TEAMS.home.name, x0 + wHome / 2, cy + 1);
-  ctx.fillText(TEAMS.away.name, x0 + wHome + wNums + wAway / 2, cy + 1);
+  ctx.fillText(TEAMS.home.short, x0 + wClock + wHome / 2, cy + 1);
+  ctx.fillText(TEAMS.away.short, x0 + wClock + wHome + wNums + wAway / 2, cy + 1);
   ctx.font = '900 24px Arial, sans-serif';
-  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, x0 + wHome + wNums / 2, cy + 1);
-  ctx.fillStyle = blink ? '#ff5a3c' : '#ffd60a';
-  ctx.font = ft ? '900 15px Arial, sans-serif' : '900 24px "Courier New", monospace';
-  ctx.fillText(clockStr, x0 + wHome + wNums + wAway + wClock / 2, cy + 1);
+  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, x0 + wClock + wHome + wNums / 2, cy + 1);
   ctx.textAlign = 'left';
 }
 
