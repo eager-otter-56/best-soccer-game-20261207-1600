@@ -358,15 +358,15 @@ function buildStadium(scene) {
     for (let r = 0; r < rows; r++) {
       const off = 4.2 + r * 3.1;
       const y = 0.9 + r * 1.25;
-      const step = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 128 : 3.4, 1.1 + r * 1.25, alongX ? 3.4 : 74), r % 2 ? concrete : concrete2);
+      const step = new THREE.Mesh(new THREE.BoxGeometry(alongX ? 128 : 3.4, 1.1 + r * 1.25, alongX ? 3.4 : 88), r % 2 ? concrete : concrete2);
       step.position.set(alongX ? cx : cx + flip * off, (1.1 + r * 1.25) / 2 - 0.05, alongX ? cz + flip * off : cz);
       world.add(step);
       if (alongX) crowdRow(-62, 62, cz + flip * off, y + 0.55, 92);
-      else crowdCol(-34, 34, cx + flip * off, y + 0.55, 50);
+      else crowdCol(-41, 41, cx + flip * off, y + 0.55, 58);
     }
   }
-  stand(0, -30.2, true, 6, -1); // north, behind the scoreboard side
-  stand(0, 30.2, true, 6, 1); // south, under the camera
+  stand(0, -33.5, true, 6, -1); // north, behind the scoreboard side
+  stand(0, 33.5, true, 6, 1); // south, under the camera
   stand(-55.2, 0, false, 4, -1); // west, behind the home goal
   stand(55.2, 0, false, 4, 1); // east
 
@@ -397,19 +397,19 @@ function buildStadium(scene) {
     world.add(m);
   }
   for (let k = 0; k < 7; k++) {
-    adBoard(-48 + k * 16, -33.6, 0, k);
-    adBoard(-48 + k * 16, 33.6, Math.PI, k + 2);
+    adBoard(-48 + k * 16, -37.2, 0, k);
+    adBoard(-48 + k * 16, 37.2, Math.PI, k + 2);
   }
-  for (let k = 0; k < 4; k++) {
-    adBoard(-58.9, -24 + k * 16, Math.PI / 2, k + 1);
-    adBoard(58.9, -24 + k * 16, -Math.PI / 2, k + 3);
+  for (let k = 0; k < 5; k++) {
+    adBoard(-58.9, -32 + k * 16, Math.PI / 2, k + 1);
+    adBoard(58.9, -32 + k * 16, -Math.PI / 2, k + 3);
   }
 
   // Floodlight towers at the four corners: a pole, a lamp head of
   // emissive panels, and a faint volumetric cone aimed at the pitch.
   const poleMat = new THREE.MeshStandardMaterial({ color: '#39465a', roughness: 0.9 });
   const lampMat = new THREE.MeshBasicMaterial({ color: '#fff6d8' });
-  for (const [fx, fz] of [[-68, -40], [68, -40], [-68, 40], [68, 40]]) {
+  for (const [fx, fz] of [[-72, -45], [72, -45], [-72, 45], [72, 45]]) {
     const tower = new THREE.Group();
     const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.35, 0.5, 25, 8), poleMat);
     pole.position.y = 12.5;

@@ -1,7 +1,7 @@
 // Match state: the clock, the score, kick-offs, throw-ins / goal kicks /
 // corners, goal celebrations and the full-time whistle. The match always
 // ends: at 03:00 the whistle blows and the FULL TIME screen takes over.
-import { GOAL_CY, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, MATCH_SECONDS, PITCH, playerName } from './config.js';
+import { FORMATION, GOAL_CY, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, MATCH_SECONDS, PITCH, TEAMS, playerName } from './config.js';
 import { createBall, goalCheck } from './ball.js';
 import { createPlayers, formationSpot, goalkeeperOf, setControlled } from './players.js';
 
@@ -28,6 +28,9 @@ export function createMatch(audio) {
     shotGaugeY: 0,
     shotMode: null, // '1' | '2' | '3' | '4' when a ?shot= scene is showing
     stats: { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 },
+    momentum: [], // one signed sample per second of play: + home pressure, − away
+    _momAcc: 0, _momT: 0, // the second currently being accumulated
+    ticker: null, // {title, sub, color, until} — the broadcast lower-third
     restartNotice: '',
     restartNoticeT: 0,
   };
@@ -36,12 +39,21 @@ export function createMatch(audio) {
   return state;
 }
 
+// The lower-third ticker: broadcast.js draws it, events here and in
+// ai.js (a keeper's big save) file it. `until` is a state.now deadline.
+export function setTicker(state, title, sub, color, seconds) {
+  state.ticker = { title, sub, color, until: state.now + seconds };
+}
+
 export function resetForKickoff(state, kickingTeam) {
   state.goalInfo = null;
+  setTicker(state, 'COMETS vs WAVES · 3-MIN CUP',
+    `COM 3-2-1 · WAV 3-2-1${state.time > 0 ? ` · ${state.scoreHome} — ${state.scoreAway}` : ''}`,
+    '#ffd60a', 4.2);
   // Everyone back to formation; the kicking team's forward takes the ball.
   for (const p of state.players) {
     const idx = state.players.indexOf(p);
-    const slot = p.team === 'home' ? idx : idx - 5;
+    const slot = p.team === 'home' ? idx : idx - FORMATION.length;
     const spot = formationSpot(p.team, slot, PITCH.x + PITCH.w / 2);
     p.x = spot.x; p.y = spot.y; p.vx = 0; p.vy = 0; p.stagger = 0;
     p.dir = p.team === 'home' ? 0 : Math.PI;
@@ -117,6 +129,16 @@ export function updateMatch(state, dt) {
     if (state.ball.owner.team === 'home') state.stats.possHome += dt;
     else state.stats.possAway += dt;
   }
+  // Momentum: each second of play becomes one signed sample — which
+  // side held the ball, and for how much of that second — so the
+  // broadcast strip is the match's real flow, not a decoration.
+  state._momT += dt;
+  if (state.ball.owner) state._momAcc += state.ball.owner.team === 'home' ? dt : -dt;
+  if (state._momT >= 1) {
+    state.momentum.push(state._momAcc / state._momT);
+    if (state.momentum.length > 56) state.momentum.shift();
+    state._momAcc = 0; state._momT = 0;
+  }
 
   const goal = goalCheck(state.ball);
   if (goal) {
@@ -138,6 +160,11 @@ export function updateMatch(state, dt) {
         time: state.time, speedKmh: null, xg: null, assist: null,
       };
     }
+    const gi = state.goalInfo;
+    setTicker(state,
+      `GOAL — ${gi && gi.player ? `No.${gi.player.num} ${playerName(gi.player)}` : TEAMS[goal].name} (${TEAMS[goal].short})${gi && gi.speedKmh ? ` · ${gi.speedKmh} KM/H` : ''}`,
+      goalInfoText(state) || `${TEAMS[goal].name} SCORE`,
+      TEAMS[goal].color, 3.8);
     state.phase = 'goal';
     state.phaseT = 0;
     state.ball.vx = 0; state.ball.vy = 0; state.ball.z = 0;
@@ -192,6 +219,7 @@ export function restartMatch(state) {
   state.scoreHome = 0; state.scoreAway = 0;
   state.phase = 'play'; state.phaseT = 0;
   state.stats = { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 };
+  state.momentum = []; state._momAcc = 0; state._momT = 0;
   resetForKickoff(state, 'home');
   setControlled(state, state.players.find((p) => p.team === 'home' && p.role === 'MF'));
 }
