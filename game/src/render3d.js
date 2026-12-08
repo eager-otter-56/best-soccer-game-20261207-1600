@@ -54,7 +54,7 @@ function buildHud(stage) {
     #hud3d .goal .scorer { margin-top:4px; font-weight:700; font-size:15px; color:#ffd60a; white-space:nowrap; }
     #hud3d .notice { position:absolute; left:530px; top:146px; width:220px; height:40px; line-height:40px; text-align:center;
       background:rgba(16,28,51,0.85); border-radius:10px; font-weight:700; font-size:20px; color:#fff; display:none; }
-    #hud3d .help { position:absolute; left:24px; bottom:8px; padding:5px 12px; background:rgba(10,18,32,0.8);
+    #hud3d .help { position:absolute; left:24px; bottom:42px; padding:5px 12px; background:rgba(10,18,32,0.8);
       border-radius:8px; font-weight:600; font-size:15px; color:#dfe9f7; display:none; }
     #hud3d .gauge { position:absolute; left:50%; bottom:44px; transform:translateX(-50%); width:300px;
       text-align:center; display:none; }
@@ -969,14 +969,15 @@ export function createRenderer3D(canvas) {
     // The camera is placed BEFORE the figures sync: the stamina bars
     // size themselves against the camera distance (syncFigure), so
     // they need this frame's camera, not last frame's.
-    // Staged stills get cameras of their own: the cover sits low and
-    // close in the goalmouth so the scramble fills the frame, the
-    // tactics still hangs high over the whole pitch so the shape reads,
-    // and the goal still parks behind the goal line, on the net, so the
-    // ball crossing it is the picture. Live play uses the broadcast
-    // camera in the else branch.
+    // Staged stills get cameras of their own: the cover sits back far
+    // enough to hold the whole move — the passer, the travelling ball
+    // and the runner in behind, with the goal waiting at the frame's
+    // right edge — the tactics still hangs high over the whole pitch
+    // so the shape reads, and the goal still parks behind the goal
+    // line, on the net, so the ball crossing it is the picture. Live
+    // play uses the broadcast camera in the else branch.
     const shotCam = state.shotMode === '1'
-      ? { pos: [33, 14.5, 31], look: [60, 0.5, -1] }
+      ? { pos: [4, 24, 49], look: [37, 0, -2] }
       : state.shotMode === '2'
         ? { pos: [0, 104, 60], look: [0, 0, -2] }
         : state.shotMode === '3'

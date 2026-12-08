@@ -28,7 +28,14 @@ export function createMatch(audio) {
     shotGaugeX: 0,
     shotGaugeY: 0,
     shotMode: null, // '1' | '2' | '3' | '4' when a ?shot= scene is showing
-    stats: { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 },
+    stats: {
+      shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0,
+      // The telemetry counts (ball.js / ai.js file them): passes
+      // attempted and completed per side, and presses won per side.
+      passAttHome: 0, passOkHome: 0, passAttAway: 0, passOkAway: 0,
+      tackHome: 0, tackAway: 0,
+    },
+    _passFlight: null, // the pass currently travelling, awaiting its trap (ball.js)
     momentum: [], // one signed sample per second of play: + home pressure, − away
     _momAcc: 0, _momT: 0, // the second currently being accumulated
     ticker: null, // {title, sub, color, until} — the broadcast lower-third
@@ -48,6 +55,7 @@ export function setTicker(state, title, sub, color, seconds) {
 
 export function resetForKickoff(state, kickingTeam) {
   state.goalInfo = null;
+  state._passFlight = null; // a restart buries whatever pass was travelling
   setTicker(state, 'COMETS vs WAVES · 3-MIN CUP',
     `COM 3-2-1 · WAV 3-2-1${state.time > 0 ? ` · ${state.scoreHome} — ${state.scoreAway}` : ''}`,
     '#ffd60a', 4.2);
@@ -78,6 +86,7 @@ function restartNotice(state, text) {
 // The ball left the pitch without a goal: throw-in, goal kick or corner,
 // restarted at once so the game never stalls on a dead ball.
 function handleOutOfBounds(state) {
+  state._passFlight = null; // a pass that leaves the pitch never completed
   const b = state.ball;
   const giveTo = b.lastTouch === 'home' ? 'away' : 'home';
   const taker = state.players
@@ -143,6 +152,14 @@ export function updateMatch(state, dt) {
 
   const goal = goalCheck(state.ball);
   if (goal) {
+    // A pass that travels straight in still reached its side's man —
+    // the net: settle it as completed before the restart clears it.
+    if (state._passFlight) {
+      if (state._passFlight.team === goal) {
+        if (goal === 'home') state.stats.passOkHome++; else state.stats.passOkAway++;
+      }
+      state._passFlight = null;
+    }
     if (goal === 'home') state.scoreHome++; else state.scoreAway++;
     state.goalScorer = goal;
     // Settle the scorer line for the banner: the shot that was filed
@@ -253,7 +270,11 @@ export function restartMatch(state) {
   state.time = 0;
   state.scoreHome = 0; state.scoreAway = 0;
   state.phase = 'play'; state.phaseT = 0;
-  state.stats = { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 };
+  state.stats = {
+    shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0,
+    passAttHome: 0, passOkHome: 0, passAttAway: 0, passOkAway: 0,
+    tackHome: 0, tackAway: 0,
+  };
   state.momentum = []; state._momAcc = 0; state._momT = 0;
   // A new match starts clean, all of it: fresh legs (stamina used to
   // carry over, so match two began on match one's tired legs), no

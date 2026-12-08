@@ -19,9 +19,12 @@ and put it past a keeper who actually dives.
   shot count, and offers a Play Again button when it ends.
 - Televised like it matters: a TV-style score bug and LIVE pill, a match
   momentum strip plotted from the real possession flow, a lower-third
-  ticker for kick-offs, goals and big saves, a live position radar, and a
-  goal banner that names the scorer — the shot speed, xG and the assist
-  ride in the ticker under it.
+  ticker for kick-offs, goals and big saves, a live position radar, a
+  telemetry strip along the bottom printing the match's running counts
+  (each side's pass completion, presses won and shots, and the ball
+  carrier's stamina — every figure counted by the game as it plays),
+  and a goal banner that names the scorer — the shot speed, xG and the
+  assist ride in the ticker under it.
 - Passing with a visible target line and lead passes, rising shots with a
   dotted flight trail and a separating shadow, per-player stamina that fades
   your sprint and dims your shirt, tackles, keeper dives and punts, throw-ins

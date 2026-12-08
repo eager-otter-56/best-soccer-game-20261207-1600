@@ -18,6 +18,22 @@ export function createBall() {
 
 export function ballSpeed(b) { return Math.hypot(b.vx, b.vy); }
 
+// The running counts the broadcast telemetry strip (telemetry.js)
+// reads: every pass a side plays is filed here as an attempt, and the
+// trap in updateBall below settles it — completed when a teammate is
+// the next man to collect the ball, lost when an opponent is. A tackle
+// that pops the ball loose is a press won. Nothing here invents a
+// number: each figure on the strip is one of these counts or a ratio
+// of two of them.
+export function filePass(state, team) {
+  if (team === 'home') state.stats.passAttHome++; else state.stats.passAttAway++;
+  state._passFlight = { team };
+}
+
+export function countTackle(state, team) {
+  if (team === 'home') state.stats.tackHome++; else state.stats.tackAway++;
+}
+
 // A kick: free the ball with a velocity and a little height for shots.
 export function kickBall(state, ball, vx, vy, zKick) {
   ball.owner = null;
@@ -69,6 +85,7 @@ function playPass(state, passer, pick) {
   const d = Math.hypot(dx, dy) || 1;
   const speed = Math.min(PASS_SPEED, Math.max(320, d * 1.7));
   ball.lastTouch = passer.team;
+  filePass(state, passer.team);
   // Remember who fed whom: if the receiver shoots at once, the goal
   // banner can credit the assist as well as the scorer (match.js).
   state.lastPass = { from: passer, to: pick.player, team: passer.team, at: state.now };
@@ -171,6 +188,7 @@ export function doTackle(state, tackler) {
   const carrier = ball.owner;
   if (Math.hypot(carrier.x - tackler.x, carrier.y - tackler.y) > TACKLE_RANGE + 8) return false;
   tackler.tackleReady = state.now + TACKLE_COOLDOWN;
+  countTackle(state, tackler.team);
   // The body tells the story: a tackle at full sprint is a slide, a
   // standing one a lunge — the same poses the screenshot scenes use,
   // because they are the game's own moves, not stage dressing.
@@ -251,6 +269,15 @@ export function updateBall(state, dt) {
         ball.owner = p;
         ball.lastTouch = p.team;
         ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;
+        // A pass in flight is settled by this trap: it counts as
+        // completed when the collecting man wears the passer's
+        // colours, and as lost when he does not.
+        if (state._passFlight) {
+          if (p.team === state._passFlight.team) {
+            if (p.team === 'home') state.stats.passOkHome++; else state.stats.passOkAway++;
+          }
+          state._passFlight = null;
+        }
         break;
       }
     }
