@@ -3,7 +3,7 @@
 // and dotted flight trail, the broadcast score bug in the corner, and
 // the GOAL! / FULL TIME screens. Everything is drawn from state,
 // nothing is an image.
-import { GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
+import { GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MARK, MATCH_SECONDS, PITCH, REAL_MODE, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
 import { clockText, goalLogText, goalScorerText, possessionPct } from './match.js';
 import { computeRatings, ratingColor } from './ratings.js';
 import { shotAimY } from './ball.js';
@@ -114,8 +114,10 @@ function drawStands(ctx, state, t) {
   // Top stand: two shallow steps — the v3.8 pitch leaves only a bank
   // of 30px here; the stadium scoreboard board is mounted in the
   // middle of it (drawn separately, over the centre steps), so the
-  // crowd rows flank the board on both sides.
-  const topRows = [14, 24];
+  // crowd rows flank the board on both sides. The rows ride the
+  // pitch's own top edge, so a mode with a shallower bank (REAL 11)
+  // seats its crowd in the bank it actually has.
+  const topRows = [PITCH.y - 16, PITCH.y - 6];
   for (let r = 0; r < topRows.length; r++) hStep(PITCH.x, topRows[r], PITCH.w, STAND_SHADES[r % 2]);
   for (const y of topRows) {
     rowDots(y, PITCH.x + 10, BOARD.x - 14, 13, 'span');
@@ -123,7 +125,7 @@ function drawStands(ctx, state, t) {
   }
 
   // Bottom stand: two steps of crowd the full width of the pitch.
-  const botRows = [782, 793];
+  const botRows = [PITCH.y + PITCH.h + 12, PITCH.y + PITCH.h + 23];
   for (let r = 0; r < botRows.length; r++) hStep(PITCH.x, botRows[r], PITCH.w, STAND_SHADES[r % 2]);
   for (const y of botRows) rowDots(y, PITCH.x + 10, PITCH.x + PITCH.w - 10, 84, 'span');
 
@@ -221,17 +223,17 @@ function drawPitch(ctx) {
   ctx.beginPath();
   ctx.moveTo(PITCH.x + PITCH.w / 2, PITCH.y); ctx.lineTo(PITCH.x + PITCH.w / 2, PITCH.y + PITCH.h);
   ctx.stroke();
-  ctx.beginPath(); ctx.arc(PITCH.x + PITCH.w / 2, PITCH.y + PITCH.h / 2, 74, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(PITCH.x + PITCH.w / 2, PITCH.y + PITCH.h / 2, MARK.circle, 0, Math.PI * 2); ctx.stroke();
   ctx.fillStyle = '#ffffff';
   ctx.beginPath(); ctx.arc(PITCH.x + PITCH.w / 2, PITCH.y + PITCH.h / 2, 4, 0, Math.PI * 2); ctx.fill();
   for (const side of [0, 1]) {
     const bx = side === 0 ? PITCH.x : PITCH.x + PITCH.w;
     const dir = side === 0 ? 1 : -1;
-    ctx.strokeRect(Math.min(bx, bx + dir * 150), PITCH.y + PITCH.h / 2 - 130, 150, 260);
-    ctx.strokeRect(Math.min(bx, bx + dir * 62), PITCH.y + PITCH.h / 2 - 74, 62, 148);
-    ctx.beginPath(); ctx.arc(bx + dir * 104, PITCH.y + PITCH.h / 2, 4, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeRect(Math.min(bx, bx + dir * MARK.boxD), PITCH.y + PITCH.h / 2 - MARK.boxW / 2, MARK.boxD, MARK.boxW);
+    ctx.strokeRect(Math.min(bx, bx + dir * MARK.sixD), PITCH.y + PITCH.h / 2 - MARK.sixW / 2, MARK.sixD, MARK.sixW);
+    ctx.beginPath(); ctx.arc(bx + dir * MARK.spot, PITCH.y + PITCH.h / 2, 4, 0, Math.PI * 2); ctx.fill();
     for (const cy of [PITCH.y, PITCH.y + PITCH.h]) {
-      ctx.beginPath(); ctx.arc(bx, cy, 18, side === 0 ? 0 : Math.PI / 2, side === 0 ? Math.PI / 2 : Math.PI); ctx.stroke();
+      ctx.beginPath(); ctx.arc(bx, cy, MARK.corner, side === 0 ? 0 : Math.PI / 2, side === 0 ? Math.PI / 2 : Math.PI); ctx.stroke();
     }
   }
 }
@@ -682,8 +684,12 @@ function drawBanners(ctx, state) {
     }
     // The ratings: two columns, best first, each row only a rating,
     // a name, a role tag and the micro-line of what the man did.
+    // REAL 11 fields eleven a side, so its rows run compact — the
+    // panel is the same height and eleven names must fit where
+    // seven sat loosely.
+    const compact = REAL_MODE;
     const headY = y + 26;
-    const rowH = cup ? 27 : 29;
+    const rowH = cup ? 27 : compact ? 20 : 29;
     const colW = 424, colX = [panelX + 28, panelX + 488];
     for (const [ci, team] of ['home', 'away'].entries()) {
       const x = colX[ci];
@@ -695,25 +701,26 @@ function drawBanners(ctx, state) {
       for (const [ri, row] of R[team].entries()) {
         const ry = headY + 24 + ri * rowH;
         if (row.potm) {
+          const hh = compact ? 19 : 27, hy = compact ? ry - 9 : ry - 13;
           ctx.fillStyle = 'rgba(255,214,10,0.10)';
-          roundRect(ctx, x - 8, ry - 13, colW + 16, 27, 6); ctx.fill();
+          roundRect(ctx, x - 8, hy, colW + 16, hh, 6); ctx.fill();
           ctx.fillStyle = '#ffd60a';
-          ctx.fillRect(x - 8, ry - 13, 4, 27);
+          ctx.fillRect(x - 8, hy, 4, hh);
         }
-        ctx.fillStyle = ratingColor(row.rating); ctx.font = '900 21px Arial, sans-serif';
+        ctx.fillStyle = ratingColor(row.rating); ctx.font = `900 ${compact ? 17 : 21}px Arial, sans-serif`;
         ctx.fillText(row.ratingText, x, ry + 1);
-        ctx.fillStyle = row.potm ? '#ffd60a' : '#ffffff'; ctx.font = '700 16px Arial, sans-serif';
-        ctx.fillText(row.name, x + 52, ry + 1);
+        ctx.fillStyle = row.potm ? '#ffd60a' : '#ffffff'; ctx.font = `700 ${compact ? 13 : 16}px Arial, sans-serif`;
+        ctx.fillText(row.name, x + (compact ? 42 : 52), ry + 1);
         const nameW = ctx.measureText(row.name).width;
-        ctx.fillStyle = '#7e93b5'; ctx.font = '700 10px Arial, sans-serif';
-        ctx.fillText(row.engine ? `${row.tag} · ENGINE` : row.tag, x + 58 + nameW, ry + 2);
-        ctx.fillStyle = '#9db4d8'; ctx.font = '700 12px Arial, sans-serif';
+        ctx.fillStyle = '#7e93b5'; ctx.font = `700 ${compact ? 9 : 10}px Arial, sans-serif`;
+        ctx.fillText(row.engine ? `${row.tag} · ENGINE` : row.tag, x + (compact ? 48 : 58) + nameW, ry + 2);
+        ctx.fillStyle = '#9db4d8'; ctx.font = `700 ${compact ? 10.5 : 12}px Arial, sans-serif`;
         ctx.textAlign = 'right';
         ctx.fillText(row.micro, x + colW, ry + 1);
         ctx.textAlign = 'left';
       }
     }
-    const rowsBottom = headY + 24 + 6 * rowH + 14;
+    const rowsBottom = headY + 24 + (R.home.length - 1) * rowH + 14;
     // Possession as a bar in the two colours, not just two numbers.
     // (The shot count rides on the telemetry strip, which stays up
     // at full time with the final totals.)

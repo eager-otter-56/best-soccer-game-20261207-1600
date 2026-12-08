@@ -5,7 +5,13 @@
 // It never appears in shot mode (main.js does not create it there),
 // and once dismissed it removes itself from the DOM entirely — there
 // is no title state left in the match for anything else to trip over.
-import { PLAYER_NAMES, TEAMS } from './config.js';
+//
+// The card is also where the game is picked: POCKET, the 7-a-side cup,
+// or REAL 11, eleven a side on a real-proportioned pitch. The mode is
+// a page-level fact (config.js settles it at load from ?mode=), so a
+// switch is a reload with the parameter set or cleared — the card
+// never tries to rebuild a match mid-flight.
+import { CUP_TITLE, FORM_LABEL, PLAYER_NAMES, REAL_MODE, TEAMS } from './config.js';
 
 export function createTitle(stage, onStart) {
   const style = document.createElement('style');
@@ -21,6 +27,13 @@ export function createTitle(stage, onStart) {
     #title .name .thin { color:#ffd60a; }
     #title .cup { margin-top:4px; font-weight:900; font-size:25px; letter-spacing:9px; color:#dfe9f7; }
     #title .rule { width:340px; height:3px; margin:20px auto 18px; background:linear-gradient(90deg, ${TEAMS.home.color}, #ffd60a, ${TEAMS.away.color}); border-radius:2px; }
+    #title .modes { display:flex; justify-content:center; gap:10px; margin-bottom:18px; }
+    #title .modes button { pointer-events:auto; cursor:pointer; padding:9px 22px; border-radius:20px;
+      background:rgba(10,20,38,0.82); border:2px solid rgba(255,255,255,0.28); color:#b9cbe4;
+      font-family:Arial, sans-serif; font-weight:900; font-size:14.5px; letter-spacing:1.5px; }
+    #title .modes button .sub { display:block; margin-top:2px; font-size:10.5px; font-weight:700; letter-spacing:1px; color:#7e93b5; }
+    #title .modes button.on { border-color:#ffd60a; color:#ffd60a; background:rgba(60,48,4,0.55); }
+    #title .modes button.on .sub { color:#ffe9a8; }
     #title .matchup { display:flex; align-items:stretch; justify-content:center; gap:14px; }
     #title .side { width:238px; padding:12px 10px 11px; border-radius:10px; background:rgba(10,20,38,0.82);
       border:2px solid rgba(255,255,255,0.16); }
@@ -41,22 +54,44 @@ export function createTitle(stage, onStart) {
   stage.appendChild(style);
   const el = document.createElement('div');
   el.id = 'title';
-  const men = (team) => `No.7 ${PLAYER_NAMES[team][7]} · No.5 ${PLAYER_NAMES[team][5]} · No.1 ${PLAYER_NAMES[team][1]}`;
+  // The three names on each side: the striker, the engine, the keeper
+  // — by shirt number, which differs between the two games' shapes.
+  const menNums = REAL_MODE ? { home: [9, 7, 1], away: [10, 8, 1] } : { home: [7, 5, 1], away: [7, 5, 1] };
+  const men = (team) => menNums[team].map((n) => `No.${n} ${PLAYER_NAMES[team][n]}`).join(' · ');
+  const form = (team) => FORM_LABEL[team].split('-').join(' — ');
   el.innerHTML = `
     <div class="card">
       <div class="kicker">TONIGHT · POCKET PITCH STADIUM</div>
       <div class="name">POCKET <span class="thin">PITCH</span></div>
-      <div class="cup">3-MINUTE CUP</div>
+      <div class="cup">${CUP_TITLE}</div>
       <div class="rule"></div>
+      <div class="modes">
+        <button type="button" data-mode="pocket" class="${REAL_MODE ? '' : 'on'}">POCKET 7v7<span class="sub">3-2-1 · 3 MINUTES</span></button>
+        <button type="button" data-mode="real" class="${REAL_MODE ? 'on' : ''}">REAL 11<span class="sub">11v11 · REAL PITCH · 4 MINUTES</span></button>
+      </div>
       <div class="matchup">
-        <div class="side h"><div class="tn">CRIMSON COMETS</div><div class="form">3 — 2 — 1</div><div class="men">${men('home')}</div></div>
+        <div class="side h"><div class="tn">CRIMSON COMETS</div><div class="form">${form('home')}</div><div class="men">${men('home')}</div></div>
         <div class="vs">VS</div>
-        <div class="side a"><div class="tn">AZURE WAVES</div><div class="form">3 — 2 — 1</div><div class="men">${men('away')}</div></div>
+        <div class="side a"><div class="tn">AZURE WAVES</div><div class="form">${form('away')}</div><div class="men">${men('away')}</div></div>
       </div>
       <div class="controls">WASD move · J pass · K shoot · hold SPACE for a power shot · SHIFT sprint · L tackle · TAB switch · CLICK pass to a point</div>
       <div class="go">CLICK OR PRESS ENTER — KICK OFF</div>
     </div>`;
   stage.appendChild(el);
+
+  // Mode buttons: a switch is a reload with ?mode= set or cleared
+  // (every other parameter, like ?renderer=2d, rides along). They
+  // must not fall through to the card's click-to-start.
+  for (const btn of el.querySelectorAll('.modes button')) {
+    btn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      const want = btn.dataset.mode;
+      if ((want === 'real') === REAL_MODE) return; // already this game
+      const q = new URLSearchParams(window.location.search);
+      if (want === 'real') q.set('mode', 'real'); else q.delete('mode');
+      window.location.search = q.toString();
+    });
+  }
 
   let started = false;
   function start() {

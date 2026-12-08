@@ -1,7 +1,7 @@
 // Match state: the clock, the score, kick-offs, throw-ins / goal kicks /
 // corners, goal celebrations and the full-time whistle. The match always
 // ends: at 03:00 the whistle blows and the FULL TIME screen takes over.
-import { FORMATION, GOAL_CY, GOAL_DEPTH, MATCH_SECONDS, PITCH, STAMINA_MAX, TEAMS, playerName } from './config.js';
+import { CUP_LABEL, FORM_LABEL, FORMATIONS, GOAL_CY, GOAL_DEPTH, MATCH_SECONDS, PITCH, STAMINA_MAX, TEAMS, playerName } from './config.js';
 import { createBall, goalCheck } from './ball.js';
 import { createPlayers, formationSpot, goalkeeperOf, setControlled } from './players.js';
 import { pstatOf } from './ratings.js';
@@ -58,13 +58,13 @@ export function setTicker(state, title, sub, color, seconds) {
 export function resetForKickoff(state, kickingTeam) {
   state.goalInfo = null;
   state._passFlight = null; // a restart buries whatever pass was travelling
-  setTicker(state, 'COMETS vs WAVES · 3-MIN CUP',
-    `COM 3-2-1 · WAV 3-2-1${state.time > 0 ? ` · ${state.scoreHome} — ${state.scoreAway}` : ''}`,
+  setTicker(state, `COMETS vs WAVES · ${CUP_LABEL}`,
+    `COM ${FORM_LABEL.home} · WAV ${FORM_LABEL.away}${state.time > 0 ? ` · ${state.scoreHome} — ${state.scoreAway}` : ''}`,
     '#ffd60a', 4.2);
   // Everyone back to formation; the kicking team's forward takes the ball.
   for (const p of state.players) {
     const idx = state.players.indexOf(p);
-    const slot = p.team === 'home' ? idx : idx - FORMATION.length;
+    const slot = p.team === 'home' ? idx : idx - FORMATIONS.home.length;
     const spot = formationSpot(p.team, slot, PITCH.x + PITCH.w / 2);
     p.x = spot.x; p.y = spot.y; p.vx = 0; p.vy = 0; p.stagger = 0;
     p.dir = p.team === 'home' ? 0 : Math.PI;

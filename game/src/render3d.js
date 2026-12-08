@@ -7,7 +7,7 @@
 // world unit with the pitch centre at the origin, and pitch -y (up the
 // screen in 2D) points down -z, so the broadcast camera sitting south of
 // the pitch sees the game the same way round as the 2D view.
-import { GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MATCH_SECONDS, PITCH, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
+import { GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MARK, MATCH_SECONDS, PITCH, REAL_MODE, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
 import { clockText, goalLogText, goalScorerText, possessionPct } from './match.js';
 import { computeRatings, ratingColor } from './ratings.js';
 import { shotAimY } from './ball.js';
@@ -113,6 +113,12 @@ function buildHud(stage) {
     #hud3d .ft .cuprun .bdg.fin .rl { color:#101c33; }
     #hud3d .ft .cuprun .bdg.fin .rs { color:#101c33; }
     #hud3d .ft .cuprun .arr { font-weight:900; font-size:22px; color:#ffd60a; }
+    #hud3d .ft .panel.real .ratings { margin-top:8px; }
+    #hud3d .ft .panel.real .rrow { height:21px; }
+    #hud3d .ft .panel.real .rrow.first { margin-top:6px; }
+    #hud3d .ft .panel.real .rr { font-size:17px; width:38px; }
+    #hud3d .ft .panel.real .rn { font-size:13.5px; }
+    #hud3d .ft .panel.real .rm { font-size:11px; }
     #hud3d .ft .panel.withcup { top:24px; height:728px; }
     #hud3d .ft .panel.withcup .rrow { height:27px; }
     #hud3d .ft .panel.withcup .cuprun .bdg { width:50px; height:50px; }
@@ -205,16 +211,16 @@ function pitchTexture() {
     g.lineWidth = 6;
     g.strokeRect(3, 3, W - 6, H - 6);
     g.beginPath(); g.moveTo(W / 2, 0); g.lineTo(W / 2, H); g.stroke();
-    g.beginPath(); g.arc(W / 2, H / 2, 74 * (W / PITCH.w), 0, Math.PI * 2); g.stroke();
+    g.beginPath(); g.arc(W / 2, H / 2, MARK.circle * (W / PITCH.w), 0, Math.PI * 2); g.stroke();
     g.fillStyle = '#ffffff';
     g.beginPath(); g.arc(W / 2, H / 2, 8, 0, Math.PI * 2); g.fill();
     const sx = W / PITCH.w, sy = H / PITCH.h;
     for (const side of [0, 1]) {
       const bx = side === 0 ? 0 : W;
       const dir = side === 0 ? 1 : -1;
-      g.strokeRect(Math.min(bx, bx + dir * 150 * sx), H / 2 - 130 * sy, 150 * sx, 260 * sy);
-      g.strokeRect(Math.min(bx, bx + dir * 62 * sx), H / 2 - 74 * sy, 62 * sx, 148 * sy);
-      g.beginPath(); g.arc(bx + dir * 104 * sx, H / 2, 8, 0, Math.PI * 2); g.fill();
+      g.strokeRect(Math.min(bx, bx + dir * MARK.boxD * sx), H / 2 - (MARK.boxW / 2) * sy, MARK.boxD * sx, MARK.boxW * sy);
+      g.strokeRect(Math.min(bx, bx + dir * MARK.sixD * sx), H / 2 - (MARK.sixW / 2) * sy, MARK.sixD * sx, MARK.sixW * sy);
+      g.beginPath(); g.arc(bx + dir * MARK.spot * sx, H / 2, 8, 0, Math.PI * 2); g.fill();
     }
   });
 }
@@ -644,7 +650,9 @@ export function createRenderer3D(canvas) {
   scene.background = new THREE.Color('#030509');
   scene.fog = new THREE.Fog(0x030509, 190, 340);
 
-  const camera = new THREE.PerspectiveCamera(44, VIEW_W / VIEW_H, 0.5, 600);
+  // REAL 11 shoots through a longer lens (26°) than the pocket game
+  // (44°): the narrow broadcast framing its sideline camera needs.
+  const camera = new THREE.PerspectiveCamera(REAL_MODE ? 26 : 44, VIEW_W / VIEW_H, 0.5, 600);
   let camPos = null; // smoothed camera state; starts on target (deterministic stills)
 
   // Floodlit night: a cool hemisphere wash, one shadow-casting key light
@@ -1085,6 +1093,7 @@ export function createRenderer3D(canvas) {
       // Again button rides below the grown panel there.
       const cup = state.shotMode === '4';
       hud.ftPanel.classList.toggle('withcup', cup);
+      hud.ftPanel.classList.toggle('real', REAL_MODE);
       hud.ftCup.style.display = cup ? 'flex' : 'none';
       hud.ftAgain.style.top = cup ? '695px' : '';
     } else hud.ft.style.display = 'none';
@@ -1111,6 +1120,24 @@ export function createRenderer3D(canvas) {
     if (shotCam) {
       camera.position.set(shotCam.pos[0], shotCam.pos[1], shotCam.pos[2]);
       camera.lookAt(shotCam.look[0], shotCam.look[1], shotCam.look[2]);
+    } else if (REAL_MODE) {
+      // REAL 11's broadcast camera: the sideline view the console
+      // games made the default — low over the long-side stand, a
+      // long 26° lens, and a smooth horizontal pan that tracks the
+      // ball so only about two fifths of the pitch's length is ever
+      // in frame. It does not push in at the goals: the framing is
+      // the same at both ends, which is what makes it feel televised
+      // rather than directed. Screen-up stays -y, as everywhere.
+      const bx = wx(state.ball.x), bz = wz(state.ball.y);
+      const lookX = Math.max(-33, Math.min(33, bx));
+      const lookZ = Math.max(-9, Math.min(9, bz * 0.35));
+      const targetPos = { x: lookX, y: 25, z: 60 };
+      if (!camPos) camPos = { ...targetPos };
+      camPos.x += (targetPos.x - camPos.x) * 0.05;
+      camPos.y += (targetPos.y - camPos.y) * 0.05;
+      camPos.z += (targetPos.z - camPos.z) * 0.05;
+      camera.position.set(camPos.x, camPos.y, camPos.z);
+      camera.lookAt(camPos.x, 0, lookZ);
     } else {
       // Broadcast camera: lower and closer than a full-stadium postcard,
       // so the players fill the frame. It pans with the ball and pushes

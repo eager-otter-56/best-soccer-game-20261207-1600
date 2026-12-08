@@ -36,6 +36,23 @@ and put it past a keeper who actually dives.
   your sprint and dims your shirt, tackles, keeper dives and punts, throw-ins
   and kick-offs, and a crowd that jumps when the ball crosses the line.
 
+## Two games: POCKET 7v7 and REAL 11
+
+The title card offers two matches. **POCKET** is the cup above:
+7-a-side, 3-2-1, three minutes. **REAL 11** is the same game grown to
+real proportions — eleven a side (the Comets in a 4-3-3, the Waves in
+a 4-4-2, full squads of named men), four minutes, on a pitch laid out
+at the real 105m × 68m ratio with the laws' own markings (16.5m
+penalty areas, 11m penalty spots, a 9.15m centre circle, a true
+7.32m goal). Everything televised still runs — radar with all 22 men,
+telemetry, momentum, the full-time ratings over eleven rows a side —
+and in the 3D view the camera becomes the broadcast one: low on the
+long-side stand, a long lens, panning smoothly with the ball so only
+part of the pitch is ever in frame, the way the console games show it.
+In REAL 11 the 2D view stays a full-pitch overhead — treat it as the
+tactics screen. Pick the game on the title card, or directly with
+`?mode=real`.
+
 ## Rendering: a 3D night stadium (and the 2D view)
 
 The game state is drawn by one of two renderers — the logic never knows

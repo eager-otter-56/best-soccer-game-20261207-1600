@@ -5,7 +5,7 @@
 // and who covers, and the off-ball runs that give the carrier options.
 // No dog-piling: at most two men ever close the ball down, and the rest
 // hold a shape that is worth more than the chase.
-import { FORMATION, GOAL_CY, PITCH, TEAMS } from './config.js';
+import { FORMATIONS, GOAL_CY, PITCH, TEAMS } from './config.js';
 import { formationSpot, teamOf } from './players.js';
 
 export const COUNTERPRESS_SECONDS = 2.0; // after losing the ball, two men hunt it before the block resets
@@ -17,7 +17,7 @@ const LATERAL_SLIDE = 0.18; // fraction of the ball's sideways offset the whole 
 const LINE_HOLD_BEHIND_BALL = 26; // defending, the back line stays at least this far goal-side of the ball
 
 function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
-function slotOf(state, p) { return state.players.indexOf(p) - (p.team === 'home' ? 0 : FORMATION.length); }
+function slotOf(state, p) { return state.players.indexOf(p) - (p.team === 'home' ? 0 : FORMATIONS.home.length); }
 function ownGoalX(teamKey) { return teamKey === 'home' ? PITCH.x : PITCH.x + PITCH.w; }
 
 function nearestFoeDistance(state, teamKey, x, y) {

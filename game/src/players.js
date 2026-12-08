@@ -1,11 +1,11 @@
 // Players: creation, formation anchors, acceleration + inertia movement,
 // stamina, and the controlled-player switch with its anti-flicker lock.
-import { EXHAUSTED_MULT, FORMATION, GOAL_CY, PITCH, PLAYER_R, SPRINT_DRAIN, SPRINT_MULT, SPRINT_REGEN, STAMINA_MAX, SWITCH_LOCK, TEAMS } from './config.js';
+import { EXHAUSTED_MULT, FORMATIONS, GOAL_CY, PITCH, PLAYER_R, SPRINT_DRAIN, SPRINT_MULT, SPRINT_REGEN, STAMINA_MAX, SWITCH_LOCK, TEAMS } from './config.js';
 
 export function formationSpot(team, slot, ballX) {
   // Formation anchor for a slot, shifted with the ball so the team leans
   // toward play instead of standing on painted spots.
-  const f = FORMATION[slot];
+  const f = FORMATIONS[team][slot];
   const shift = Math.max(-0.14, Math.min(0.14, (ballX - (PITCH.x + PITCH.w / 2)) / PITCH.w * 0.5));
   const fx = team === 'home' ? f.fx + shift : 1 - f.fx - shift;
   return { x: PITCH.x + fx * PITCH.w, y: PITCH.y + f.fy * PITCH.h, speed: f.speed, role: f.role, num: f.num };
@@ -14,7 +14,7 @@ export function formationSpot(team, slot, ballX) {
 export function createPlayers() {
   const players = [];
   for (const teamKey of ['home', 'away']) {
-    for (let i = 0; i < FORMATION.length; i++) {
+    for (let i = 0; i < FORMATIONS[teamKey].length; i++) {
       const spot = formationSpot(teamKey, i, PITCH.x + PITCH.w / 2);
       players.push({
         id: `${teamKey}${i}`, team: teamKey, role: spot.role, num: spot.num,
