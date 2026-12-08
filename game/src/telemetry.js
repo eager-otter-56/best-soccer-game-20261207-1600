@@ -19,13 +19,14 @@ export function createTelemetry(stage) {
   style.textContent = `
     #telemetry { position:absolute; left:50%; bottom:6px; transform:translateX(-50%);
       display:flex; align-items:center; gap:20px; padding:5px 18px 6px;
-      background:rgba(8,16,28,0.85); border:1px solid rgba(255,255,255,0.16); border-radius:8px;
-      font-family:Arial, sans-serif; font-weight:700; font-size:12.5px; letter-spacing:0.4px;
-      color:#dfe9f7; white-space:nowrap; pointer-events:none; z-index:6; }
-    #telemetry .tag { font-weight:900; font-size:10px; letter-spacing:1.5px; color:#9db4d8; }
-    #telemetry .h .tn { color:#ff8f93; }
-    #telemetry .a .tn { color:#8fb8ff; }
-    #telemetry .mid { color:#ffd60a; }
+      background:var(--ui-panel); border:1px solid var(--ui-line); border-radius:var(--ui-radius);
+      box-shadow:0 3px 10px rgba(6,12,24,0.3);
+      font-family:Arial, Helvetica, sans-serif; font-weight:700; font-size:12.5px; letter-spacing:0.4px;
+      color:var(--ui-ink); white-space:nowrap; pointer-events:none; z-index:6; }
+    #telemetry .tag { font-weight:900; font-size:10px; letter-spacing:1.5px; color:var(--ui-ink3); }
+    #telemetry .h .tn { color:#e53238; }
+    #telemetry .a .tn { color:#2b6fe0; }
+    #telemetry .mid { color:var(--ui-accent); }
     #telemetry .stam { font-weight:900; }
   `;
   stage.appendChild(style);
@@ -79,7 +80,7 @@ export function createTelemetry(stage) {
     if (over) {
       midEl.textContent = 'FULL TIME';
     } else if (c && stam !== null) {
-      const col = stam > 50 ? '#69db7c' : stam >= 25 ? '#ffd43b' : '#ff8787';
+      const col = stam > 50 ? '#2f9e44' : stam >= 25 ? '#d9930d' : '#d92b2b';
       midEl.innerHTML = `No.${c.num} ${playerName(c)} · STAM <span class="stam" style="color:${col}">${stam}%</span>`;
     } else {
       midEl.textContent = '';

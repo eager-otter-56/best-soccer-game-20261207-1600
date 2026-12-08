@@ -5,7 +5,8 @@
 // nothing is an image.
 import { BALL_FRICTION, GOAL_CY, GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MARK, MATCH_SECONDS, PITCH, REAL_MODE, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
 import { clockText, goalLogText, goalScorerText, possessionPct } from './match.js';
-import { computeRatings, ratingColor } from './ratings.js';
+import { computeRatings, ratingColorLight } from './ratings.js';
+import { UI, drawCrest } from './theme.js';
 import { shotAimY } from './ball.js';
 
 const STRIPES = 12;
@@ -514,7 +515,12 @@ function drawScoreboard(ctx, state) {
   const wAway = ctx.measureText(TEAMS.away.short).width + 24;
   ctx.font = '900 24px Arial, sans-serif';
   const wNums = ctx.measureText(`${state.scoreHome} — ${state.scoreAway}`).width + 28;
-  const total = wClock + wHome + wNums + wAway;
+  // Each side's crest rides at its end of the bar (theme.js draws
+  // the same shields the DOM bug carries), in a fixed slot the
+  // measured segments flow between.
+  const wCrest = 30;
+  const total = wCrest + wClock + wHome + wNums + wAway + wCrest;
+  const segX = x0 + wCrest;
   // The drop shadow first, then the segments clipped to the squared
   // outline, then the keyline and the hairline rules between blocks.
   ctx.fillStyle = 'rgba(0,0,0,0.35)';
@@ -522,32 +528,34 @@ function drawScoreboard(ctx, state) {
   ctx.save();
   roundRect(ctx, x0, y0, total, h, 2);
   ctx.clip();
-  ctx.fillStyle = '#eef1f4';
-  ctx.fillRect(x0, y0, wClock, h);
+  ctx.fillStyle = UI.panel;
+  ctx.fillRect(x0, y0, total, h);
   ctx.fillStyle = TEAMS.home.color;
-  ctx.fillRect(x0 + wClock, y0, wHome, h);
-  ctx.fillStyle = 'rgba(16,28,51,0.88)';
-  ctx.fillRect(x0 + wClock + wHome, y0, wNums, h);
+  ctx.fillRect(segX + wClock, y0, wHome, h);
+  ctx.fillStyle = UI.ink;
+  ctx.fillRect(segX + wClock + wHome, y0, wNums, h);
   ctx.fillStyle = TEAMS.away.color;
-  ctx.fillRect(x0 + wClock + wHome + wNums, y0, wAway, h);
+  ctx.fillRect(segX + wClock + wHome + wNums, y0, wAway, h);
   ctx.fillStyle = 'rgba(0,0,0,0.4)';
-  for (const sx of [x0 + wClock, x0 + wClock + wHome, x0 + wClock + wHome + wNums]) {
+  for (const sx of [segX + wClock, segX + wClock + wHome, segX + wClock + wHome + wNums]) {
     ctx.fillRect(sx - 0.5, y0, 1, h);
   }
   ctx.restore();
   ctx.strokeStyle = 'rgba(5,8,14,0.9)'; ctx.lineWidth = 2;
   roundRect(ctx, x0, y0, total, h, 2); ctx.stroke();
+  drawCrest(ctx, 'home', x0 + 3, y0 + 6, 24, 26);
+  drawCrest(ctx, 'away', x0 + total - 27, y0 + 6, 24, 26);
   // The words.
   ctx.textAlign = 'center';
-  ctx.fillStyle = blink ? '#e53238' : '#0a1424';
+  ctx.fillStyle = blink ? '#e53238' : UI.ink;
   ctx.font = ft ? '900 15px Arial, sans-serif' : '900 22px Arial, sans-serif';
-  ctx.fillText(clockStr, x0 + wClock / 2, cy + 1);
+  ctx.fillText(clockStr, segX + wClock / 2, cy + 1);
   ctx.fillStyle = '#ffffff';
   ctx.font = '900 19px Arial, sans-serif';
-  ctx.fillText(TEAMS.home.short, x0 + wClock + wHome / 2, cy + 1);
-  ctx.fillText(TEAMS.away.short, x0 + wClock + wHome + wNums + wAway / 2, cy + 1);
+  ctx.fillText(TEAMS.home.short, segX + wClock + wHome / 2, cy + 1);
+  ctx.fillText(TEAMS.away.short, segX + wClock + wHome + wNums + wAway / 2, cy + 1);
   ctx.font = '900 24px Arial, sans-serif';
-  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, x0 + wClock + wHome + wNums / 2, cy + 1);
+  ctx.fillText(`${state.scoreHome} — ${state.scoreAway}`, segX + wClock + wHome + wNums / 2, cy + 1);
   ctx.textAlign = 'left';
 }
 
@@ -569,17 +577,21 @@ function drawGoalBanner(ctx, state) {
     ctx.save();
     ctx.translate(VIEW_W / 2, 190 - (1 - dropIn) * 30);
     ctx.scale(spring, spring);
-    ctx.fillStyle = 'rgba(16,28,51,0.78)';
-    roundRect(ctx, -190, -44, 380, 88, 14); ctx.fill();
-    ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
-    roundRect(ctx, -190, -44, 380, 88, 14); ctx.stroke();
-    ctx.fillStyle = '#ffd60a';
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    roundRect(ctx, -187, -40, 380, 88, 3); ctx.fill();
+    ctx.fillStyle = UI.panel;
+    roundRect(ctx, -190, -44, 380, 88, 3); ctx.fill();
+    ctx.fillStyle = UI.accent;
+    ctx.fillRect(-190, -44, 380, 5);
+    ctx.strokeStyle = UI.line; ctx.lineWidth = 1;
+    roundRect(ctx, -190, -44, 380, 88, 3); ctx.stroke();
+    ctx.fillStyle = UI.accent;
     ctx.font = '900 44px Arial, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText('GOAL!', 0, -16);
+    ctx.fillText('GOAL!', 0, -14);
     const scorer = goalScorerText(state);
     ctx.globalAlpha = Math.min(1, Math.max(0, (state.phaseT - 0.18) / 0.3));
-    ctx.fillStyle = '#ffffff'; ctx.font = '700 19px Arial, sans-serif';
+    ctx.fillStyle = UI.ink; ctx.font = '700 19px Arial, sans-serif';
     ctx.fillText(scorer
       ? `${scorer} — ${state.goalScorer === 'home' ? 'COMETS' : 'WAVES'}`
       : (state.goalScorer === 'home' ? 'COMETS score!' : 'WAVES score!'), 0, 24);
@@ -594,9 +606,11 @@ function drawGoalBanner(ctx, state) {
 function drawRestartNotice(ctx, state) {
   if (state.restartNoticeT > 0 && state.phase === 'play') {
     const cx = PITCH.x + PITCH.w / 2;
-    ctx.fillStyle = 'rgba(16,28,51,0.85)';
-    roundRect(ctx, cx - 110, PITCH.y + 12, 220, 40, 10); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.font = '700 20px Arial, sans-serif';
+    ctx.fillStyle = UI.panel;
+    roundRect(ctx, cx - 110, PITCH.y + 12, 220, 40, 3); ctx.fill();
+    ctx.strokeStyle = UI.line; ctx.lineWidth = 1;
+    roundRect(ctx, cx - 110, PITCH.y + 12, 220, 40, 3); ctx.stroke();
+    ctx.fillStyle = UI.ink; ctx.font = '700 20px Arial, sans-serif';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     ctx.fillText(state.restartNotice, cx, PITCH.y + 32);
   }
@@ -619,12 +633,14 @@ function drawFullTimePanel(ctx, state) {
     const panelH = cup ? 728 : 712;
     ctx.fillStyle = 'rgba(8,14,28,0.72)';
     ctx.fillRect(0, 0, VIEW_W, VIEW_H);
-    ctx.fillStyle = '#101c33';
-    roundRect(ctx, panelX, top, panelW, panelH, 20); ctx.fill();
-    ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 3;
-    roundRect(ctx, panelX, top, panelW, panelH, 20); ctx.stroke();
+    ctx.fillStyle = UI.panel;
+    roundRect(ctx, panelX, top, panelW, panelH, UI.radius); ctx.fill();
+    ctx.fillStyle = UI.accent;
+    ctx.fillRect(panelX, top, panelW, 6);
+    ctx.strokeStyle = UI.line; ctx.lineWidth = 1;
+    roundRect(ctx, panelX, top, panelW, panelH, UI.radius); ctx.stroke();
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillStyle = '#ffd60a'; ctx.font = '900 40px Arial, sans-serif';
+    ctx.fillStyle = UI.ink; ctx.font = '900 40px Arial, sans-serif';
     ctx.fillText('FULL TIME', cx, top + 38);
     // The winner gets a banner in his own colour, the way the
     // broadcast graphic straps it under the whistle — a draw gets
@@ -632,14 +648,14 @@ function drawFullTimePanel(ctx, state) {
     const homeWon = state.scoreHome > state.scoreAway;
     const awayWon = state.scoreAway > state.scoreHome;
     ctx.fillStyle = homeWon ? TEAMS.home.color : awayWon ? TEAMS.away.color : '#54677f';
-    roundRect(ctx, 390, top + 58, 500, 38, 10); ctx.fill();
+    roundRect(ctx, 390, top + 58, 500, 38, UI.radius); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.font = '900 24px Arial, sans-serif';
     ctx.fillText(homeWon ? 'COMETS WIN!' : awayWon ? 'WAVES WIN!' : 'A DRAW', cx, top + 78);
     // The score line is measured and shrunk until it fits inside the
     // panel — a long scoreline must never spill over the frame again.
     const scoreLine = `${TEAMS.home.name} ${state.scoreHome} — ${state.scoreAway} ${TEAMS.away.name}`;
     let scoreSize = 50;
-    ctx.fillStyle = '#ffffff'; ctx.font = `900 ${scoreSize}px Arial, sans-serif`;
+    ctx.fillStyle = UI.ink; ctx.font = `900 ${scoreSize}px Arial, sans-serif`;
     while (ctx.measureText(scoreLine).width > 840 && scoreSize > 28) {
       scoreSize -= 4;
       ctx.font = `900 ${scoreSize}px Arial, sans-serif`;
@@ -650,7 +666,7 @@ function drawFullTimePanel(ctx, state) {
     // when the string outgrows the panel.
     const scorers = goalLogText(state);
     if (scorers) {
-      ctx.fillStyle = '#ffe9a8'; ctx.font = '700 16px Arial, sans-serif';
+      ctx.fillStyle = UI.ink2; ctx.font = '700 16px Arial, sans-serif';
       if (ctx.measureText(scorers).width <= 850) {
         ctx.fillText(scorers, cx, top + 168);
       } else {
@@ -664,16 +680,16 @@ function drawFullTimePanel(ctx, state) {
     // bar with the numbers at its ends — the chances' quality next
     // to the score they produced.
     const R = computeRatings(state);
-    ctx.fillStyle = '#9db4d8'; ctx.font = '700 11px Arial, sans-serif';
+    ctx.fillStyle = UI.ink3; ctx.font = '700 11px Arial, sans-serif';
     ctx.fillText('E X P E C T E D   G O A L S   ( x G )', cx, top + 206);
     const xgTotal = R.xgHome + R.xgAway;
     const xgShare = xgTotal > 0 ? R.xgHome / xgTotal : 0.5;
     const xBarX = 390, xBarW = 500, xBarY = top + 216, xBarH = 16;
     ctx.fillStyle = TEAMS.home.color;
-    roundRect(ctx, xBarX, xBarY, xBarW * xgShare, xBarH, 5); ctx.fill();
+    roundRect(ctx, xBarX, xBarY, xBarW * xgShare, xBarH, 3); ctx.fill();
     ctx.fillStyle = TEAMS.away.color;
-    roundRect(ctx, xBarX + xBarW * xgShare, xBarY, xBarW * (1 - xgShare), xBarH, 5); ctx.fill();
-    ctx.fillStyle = '#ffffff'; ctx.font = '900 17px Arial, sans-serif';
+    roundRect(ctx, xBarX + xBarW * xgShare, xBarY, xBarW * (1 - xgShare), xBarH, 3); ctx.fill();
+    ctx.fillStyle = UI.ink; ctx.font = '900 17px Arial, sans-serif';
     ctx.textAlign = 'right';
     ctx.fillText(R.xgHomeText, xBarX - 12, xBarY + xBarH / 2 + 1);
     ctx.textAlign = 'left';
@@ -689,15 +705,15 @@ function drawFullTimePanel(ctx, state) {
       rounds.forEach(([label, score], i) => {
         const bx = cx + (i - 1) * 138, by = y + 34;
         if (i > 0) {
-          ctx.fillStyle = '#ffd60a'; ctx.font = '900 22px Arial, sans-serif';
+          ctx.fillStyle = UI.ink3; ctx.font = '900 22px Arial, sans-serif';
           ctx.fillText('›', bx - 69, by);
         }
         ctx.beginPath(); ctx.arc(bx, by, 25, 0, Math.PI * 2);
-        ctx.fillStyle = i === 2 ? '#ffd60a' : 'rgba(255,214,10,0.16)'; ctx.fill();
-        ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 2.5; ctx.stroke();
-        ctx.fillStyle = i === 2 ? '#101c33' : '#9db4d8'; ctx.font = '900 11px Arial, sans-serif';
+        ctx.fillStyle = i === 2 ? UI.accent : '#ffffff'; ctx.fill();
+        ctx.strokeStyle = i === 2 ? UI.accentDark : UI.ink; ctx.lineWidth = 2.5; ctx.stroke();
+        ctx.fillStyle = i === 2 ? 'rgba(255,255,255,0.85)' : UI.ink3; ctx.font = '900 11px Arial, sans-serif';
         ctx.fillText(label, bx, by - 8);
-        ctx.fillStyle = i === 2 ? '#101c33' : '#ffffff'; ctx.font = '900 16px Arial, sans-serif';
+        ctx.fillStyle = i === 2 ? '#ffffff' : UI.ink; ctx.font = '900 16px Arial, sans-serif';
         ctx.fillText(score, bx, by + 10);
       });
       y += 68;
@@ -706,18 +722,20 @@ function drawFullTimePanel(ctx, state) {
     // number, the man's name, and the one-line evidence for both.
     if (R.potm) {
       const cardY = y + (cup ? 10 : 14), cardH = cup ? 74 : 78;
-      ctx.fillStyle = 'rgba(255,214,10,0.12)';
-      roundRect(ctx, 250, cardY, 780, cardH, 12); ctx.fill();
-      ctx.strokeStyle = '#ffd60a'; ctx.lineWidth = 1.5;
-      roundRect(ctx, 250, cardY, 780, cardH, 12); ctx.stroke();
+      ctx.fillStyle = '#ffffff';
+      roundRect(ctx, 250, cardY, 780, cardH, UI.radius); ctx.fill();
+      ctx.strokeStyle = UI.line; ctx.lineWidth = 1;
+      roundRect(ctx, 250, cardY, 780, cardH, UI.radius); ctx.stroke();
+      ctx.fillStyle = UI.accent;
+      ctx.fillRect(250, cardY, 5, cardH);
       ctx.textAlign = 'left';
-      ctx.fillStyle = '#ffd60a'; ctx.font = '900 11px Arial, sans-serif';
+      ctx.fillStyle = UI.accent; ctx.font = '900 11px Arial, sans-serif';
       ctx.fillText('★ PLAYER OF THE MATCH', 274, cardY + 17);
-      ctx.fillStyle = '#ffffff'; ctx.font = '900 26px Arial, sans-serif';
+      ctx.fillStyle = UI.ink; ctx.font = '900 26px Arial, sans-serif';
       ctx.fillText(R.potm.name, 274, cardY + 44);
-      ctx.fillStyle = '#cfe0f5'; ctx.font = '700 13px Arial, sans-serif';
+      ctx.fillStyle = UI.ink2; ctx.font = '700 13px Arial, sans-serif';
       ctx.fillText(R.potm.cite || '', 274, cardY + 65);
-      ctx.fillStyle = '#ffd60a'; ctx.font = '900 46px Arial, sans-serif';
+      ctx.fillStyle = UI.accent; ctx.font = '900 46px Arial, sans-serif';
       ctx.textAlign = 'right';
       ctx.fillText(R.potm.ratingText, 1006, cardY + 42);
       ctx.textAlign = 'center';
@@ -734,28 +752,27 @@ function drawFullTimePanel(ctx, state) {
     const colW = 424, colX = [panelX + 28, panelX + 488];
     for (const [ci, team] of ['home', 'away'].entries()) {
       const x = colX[ci];
-      ctx.fillStyle = TEAMS[team].color;
-      ctx.fillRect(x, headY - 7, 14, 14);
-      ctx.fillStyle = '#ffffff'; ctx.font = '900 16px Arial, sans-serif';
+      drawCrest(ctx, team, x, headY - 10, 18, 19);
+      ctx.fillStyle = UI.ink; ctx.font = '900 16px Arial, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(TEAMS[team].name, x + 22, headY + 1);
+      ctx.fillText(TEAMS[team].name, x + 24, headY + 1);
       for (const [ri, row] of R[team].entries()) {
         const ry = headY + 24 + ri * rowH;
         if (row.potm) {
           const hh = compact ? 19 : 27, hy = compact ? ry - 9 : ry - 13;
-          ctx.fillStyle = 'rgba(255,214,10,0.10)';
-          roundRect(ctx, x - 8, hy, colW + 16, hh, 6); ctx.fill();
-          ctx.fillStyle = '#ffd60a';
+          ctx.fillStyle = 'rgba(229,50,56,0.08)';
+          roundRect(ctx, x - 8, hy, colW + 16, hh, 3); ctx.fill();
+          ctx.fillStyle = UI.accent;
           ctx.fillRect(x - 8, hy, 4, hh);
         }
-        ctx.fillStyle = ratingColor(row.rating); ctx.font = `900 ${compact ? 17 : 21}px Arial, sans-serif`;
+        ctx.fillStyle = ratingColorLight(row.rating); ctx.font = `900 ${compact ? 17 : 21}px Arial, sans-serif`;
         ctx.fillText(row.ratingText, x, ry + 1);
-        ctx.fillStyle = row.potm ? '#ffd60a' : '#ffffff'; ctx.font = `700 ${compact ? 13 : 16}px Arial, sans-serif`;
+        ctx.fillStyle = row.potm ? UI.accent : UI.ink; ctx.font = `700 ${compact ? 13 : 16}px Arial, sans-serif`;
         ctx.fillText(row.name, x + (compact ? 42 : 52), ry + 1);
         const nameW = ctx.measureText(row.name).width;
-        ctx.fillStyle = '#7e93b5'; ctx.font = `700 ${compact ? 9 : 10}px Arial, sans-serif`;
+        ctx.fillStyle = UI.ink3; ctx.font = `700 ${compact ? 9 : 10}px Arial, sans-serif`;
         ctx.fillText(row.engine ? `${row.tag} · ENGINE` : row.tag, x + (compact ? 48 : 58) + nameW, ry + 2);
-        ctx.fillStyle = '#9db4d8'; ctx.font = `700 ${compact ? 10.5 : 12}px Arial, sans-serif`;
+        ctx.fillStyle = UI.ink2; ctx.font = `700 ${compact ? 10.5 : 12}px Arial, sans-serif`;
         ctx.textAlign = 'right';
         ctx.fillText(row.micro, x + colW, ry + 1);
         ctx.textAlign = 'left';
@@ -766,14 +783,14 @@ function drawFullTimePanel(ctx, state) {
     // (The shot count rides on the telemetry strip, which stays up
     // at full time with the final totals.)
     const poss = possessionPct(state);
-    ctx.fillStyle = '#9db4d8'; ctx.font = '700 11px Arial, sans-serif';
+    ctx.fillStyle = UI.ink3; ctx.font = '700 11px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText('P O S S E S S I O N', cx, rowsBottom + 22);
     const barX = 440, barW = 400, barY = rowsBottom + 32, barH = 16;
     ctx.fillStyle = TEAMS.home.color;
-    roundRect(ctx, barX, barY, barW * (poss / 100), barH, 5); ctx.fill();
+    roundRect(ctx, barX, barY, barW * (poss / 100), barH, 3); ctx.fill();
     ctx.fillStyle = TEAMS.away.color;
-    roundRect(ctx, barX + barW * (poss / 100), barY, barW * (1 - poss / 100), barH, 5); ctx.fill();
+    roundRect(ctx, barX + barW * (poss / 100), barY, barW * (1 - poss / 100), barH, 3); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.font = '900 12px Arial, sans-serif';
     ctx.textAlign = 'left';
     ctx.fillText(`${poss}%`, barX + 7, barY + barH / 2 + 1);
@@ -784,7 +801,7 @@ function drawFullTimePanel(ctx, state) {
     // exactly this rectangle in a live match.
     const btnY = top + (cup ? 663 : 640);
     ctx.fillStyle = '#e53238';
-    roundRect(ctx, 520, btnY, 240, 48, 12); ctx.fill();
+    roundRect(ctx, 520, btnY, 240, 48, UI.radius); ctx.fill();
     ctx.fillStyle = '#ffffff'; ctx.font = '900 23px Arial, sans-serif';
     ctx.fillText('PLAY AGAIN  (R)', cx, btnY + 24);
   }
@@ -818,9 +835,11 @@ function drawHelpStrip(ctx, state) {
   if (state.phase === 'play' && !state.shotMode) {
     // Parked one row up from the old spot: the telemetry strip
     // (telemetry.js) owns the bottom edge now.
-    ctx.fillStyle = 'rgba(10,18,32,0.8)';
-    roundRect(ctx, 24, VIEW_H - 68, 760, 26, 8); ctx.fill();
-    ctx.fillStyle = '#dfe9f7'; ctx.font = '600 15px Arial, sans-serif';
+    ctx.fillStyle = UI.panel;
+    roundRect(ctx, 24, VIEW_H - 68, 760, 26, UI.radius); ctx.fill();
+    ctx.strokeStyle = UI.line; ctx.lineWidth = 1;
+    roundRect(ctx, 24, VIEW_H - 68, 760, 26, UI.radius); ctx.stroke();
+    ctx.fillStyle = UI.ink; ctx.font = '600 15px Arial, sans-serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
     ctx.fillText('WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player', 36, VIEW_H - 55);
   }
