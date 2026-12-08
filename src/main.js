@@ -20,7 +20,10 @@
 // live radar in the corner plots every man's position (radar.js); and
 // the broadcast furniture — a LIVE pill, a momentum strip plotted from
 // the real possession flow, and a lower-third ticker for kick-offs,
-// goals and big saves (broadcast.js, events filed by match.js / ai.js).
+// goals and big saves (broadcast.js, events filed by match.js / ai.js);
+// a telemetry strip along the bottom prints the match's running
+// counts — pass completion, presses won, shots, the carrier's stamina
+// (telemetry.js, counts filed by ball.js / ai.js / match.js).
 // The physics never knows which renderer is watching: the 2D fallback
 // mirrors the same state the 3D view draws.
 import { VIEW_H, VIEW_W } from './config.js';
@@ -34,6 +37,7 @@ import { render } from './render.js';
 import { createRenderer3D } from './render3d.js';
 import { createRadar } from './radar.js';
 import { createBroadcast } from './broadcast.js';
+import { createTelemetry } from './telemetry.js';
 import { createTitle } from './title.js';
 import { applyShot } from './shots.js';
 
@@ -67,6 +71,7 @@ state.input = input;
 // graphics (LIVE, momentum, ticker) layer over that in turn.
 const radar = createRadar(canvas.parentElement);
 const broadcast = createBroadcast(canvas.parentElement);
+const telemetry = createTelemetry(canvas.parentElement);
 
 const shot = params.get('shot');
 if (shot) {
@@ -75,6 +80,7 @@ if (shot) {
   drawFrame();
   radar.update(state);
   broadcast.update(state);
+  telemetry.update(state);
   document.title = `Pocket Pitch — shot ${shot}`;
 } else {
   let last = performance.now();
@@ -89,6 +95,7 @@ if (shot) {
   const title = createTitle(canvas.parentElement, () => { started = true; });
   radar.el.style.visibility = 'hidden';
   broadcast.el.style.visibility = 'hidden';
+  telemetry.el.style.visibility = 'hidden';
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
@@ -96,9 +103,11 @@ if (shot) {
     if (started) {
       radar.el.style.visibility = 'visible';
       broadcast.el.style.visibility = 'visible';
+      telemetry.el.style.visibility = 'visible';
       step(dt);
       radar.update(state);
       broadcast.update(state);
+      telemetry.update(state);
     }
     drawFrame();
     input.consume();

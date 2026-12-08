@@ -4,7 +4,7 @@
 // the shape, the pressing assignment and the support runs, then moves
 // the players to them.
 import { GOAL_CY, PITCH, SHOT_RANGE, TEAMS, playerName } from './config.js';
-import { doPass, doShoot, kickBall } from './ball.js';
+import { countTackle, doPass, doShoot, filePass, kickBall } from './ball.js';
 import { setTicker } from './match.js';
 import { goalkeeperOf, movePlayerToward, teamOf } from './players.js';
 import { coverShadowTarget, pressRunTarget, pressingAssignment, spacedTarget, supportRunTarget, teamPhase, teamShapeTarget, updateTeamTactics } from './tactics.js';
@@ -60,6 +60,7 @@ function distributeFromKeeper(state, gk) {
   const punt = d > 320;
   const speed = punt ? 660 : Math.max(380, Math.min(560, d * 1.8));
   ball.lastTouch = gk.team;
+  filePass(state, gk.team); // an outlet is a pass like any other: the strip counts it
   kickBall(state, ball, (dx / d) * speed, (dy / d) * speed, punt ? 300 : 70);
   // Nobody traps it the instant it leaves his hands — but the window is
   // half the flight time, so the intended receiver CAN collect a short
@@ -200,6 +201,7 @@ function presserTackle(state, tackler, carrier, dt, rate) {
   // in means a slide, arriving upright means a lunge.
   tackler.pose = tackler.sprinting ? 'slide' : 'lunge';
   tackler.poseT = tackler.sprinting ? 0.5 : 0.4;
+  countTackle(state, tackler.team);
   carrier.stagger = 0.4;
   const ball = state.ball;
   ball.lastTouch = tackler.team;

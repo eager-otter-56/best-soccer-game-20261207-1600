@@ -632,11 +632,13 @@ function drawHelp(ctx, state) {
   // The controls strip is for players, not for the entry's stills:
   // in a staged shot it is one more line of furniture on the picture.
   if (state.phase === 'play' && !state.shotMode) {
+    // Parked one row up from the old spot: the telemetry strip
+    // (telemetry.js) owns the bottom edge now.
     ctx.fillStyle = 'rgba(10,18,32,0.8)';
-    roundRect(ctx, 24, VIEW_H - 34, 760, 26, 8); ctx.fill();
+    roundRect(ctx, 24, VIEW_H - 68, 760, 26, 8); ctx.fill();
     ctx.fillStyle = '#dfe9f7'; ctx.font = '600 15px Arial, sans-serif';
     ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-    ctx.fillText('WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player', 36, VIEW_H - 21);
+    ctx.fillText('WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player', 36, VIEW_H - 55);
     if (state.powerCharge > 0.05) {
       drawPowerGauge(ctx, state.ball.x, state.ball.y, state.powerCharge);
     }

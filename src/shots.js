@@ -100,7 +100,11 @@ export function applyShot(state, n) {
   state.shotMode = String(n);
   state.time = 0; state.now = 90; // a frozen clock: the LIVE dot stays lit
   state.scoreHome = 0; state.scoreAway = 0;
-  state.stats = { shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0 };
+  state.stats = {
+    shotsHome: 0, shotsAway: 0, possHome: 0, possAway: 0,
+    passAttHome: 0, passOkHome: 0, passAttAway: 0, passOkAway: 0,
+    tackHome: 0, tackAway: 0,
+  };
   state.lastPass = null; state.lastShot = null;
   state.goalScorer = null; state.goalInfo = null;
   state.goalLog = [];
@@ -108,49 +112,58 @@ export function applyShot(state, n) {
   state.momentum = [];
 
   if (n === 1) {
-    // THE COVER — a goalmouth scramble at 3-2, deep in the match: the
-    // home No.7 has just struck from the edge of the six-yard box and
-    // the ball is a stride from the line, the away keeper already
-    // horizontal, a defender sliding across the shot's path, a
-    // midfielder lunging at the far post, the taker following through.
-    // The score is the one the full-time log adds up to: RYO's 2:52
-    // winner (shot 3) already happened, so this is the leaders hunting
-    // a fourth at 2:58 — stats sit between shot 3's and full time's.
+    // THE COVER — the leaders picking the lock at 3-2, deep in the
+    // match: not a scramble but the move itself, caught mid-flight.
+    // The home No.5 has threaded the through ball and it is travelling
+    // — the game's own dashed target line under it, its dotted trail
+    // behind it — toward the No.7, already a stride behind the away
+    // back line and sprinting onto his lead point. An away midfielder
+    // is a yard off the passer, too late to close the lane; the two
+    // nearest defenders are turning to chase; the keeper is off his
+    // line, set for what comes next. The score is the one the
+    // full-time log adds up to: RYO's 2:52 winner (shot 3) already
+    // happened, so this is the leaders hunting a fourth at 2:58 —
+    // stats sit between shot 3's and full time's, telemetry counts
+    // included, every figure non-decreasing along the match's clock.
     state.time = 178; state.scoreHome = 3; state.scoreAway = 2;
-    state.stats = { shotsHome: 12, shotsAway: 8, possHome: 92, possAway: 86 };
+    state.stats = {
+      shotsHome: 12, shotsAway: 8, possHome: 92, possAway: 86,
+      passAttHome: 40, passOkHome: 30, passAttAway: 37, passOkAway: 26,
+      tackHome: 5, tackAway: 7,
+    };
     seedMomentum(state, 3, 56, 1, 0.5);
-    poseKickoff(state, 0.68, null);
-    place(state, 'away', 'GK', 0, ...pt(1158, 428), Math.PI, 'dive');
-    place(state, 'away', 'DF', 0, ...pt(1096, 372), Math.PI, 'slide');
-    place(state, 'away', 'DF', 1, ...pt(1124, 500), Math.PI, null);
-    place(state, 'away', 'MF', 0, ...pt(1010, 330), Math.PI, null);
-    place(state, 'away', 'MF', 1, ...pt(960, 470), Math.PI, null);
-    place(state, 'away', 'FW', 0, ...pt(880, 402), Math.PI, null);
+    poseKickoff(state, 0.7, null);
+    const passer = place(state, 'home', 'MF', 0, ...pt(740, 480), -0.45, null);
+    const runner = place(state, 'home', 'FW', 0, ...pt(1052, 315), 0.1, null);
+    runner.stamina = 61; // the tank the telemetry strip reports for the man on the move
+    place(state, 'home', 'MF', 1, ...pt(655, 295), 0.3, null);
     place(state, 'home', 'DF', 0, ...pt(300, 300), 0, null);
     place(state, 'home', 'DF', 1, ...pt(330, 520), 0, null);
     place(state, 'home', 'DF', 2, ...pt(420, 402), 0, null);
-    place(state, 'home', 'MF', 0, ...pt(760, 300), 0, null);
-    // The far-post lunger is the second midfielder arriving late — the
-    // 3-2-1 has only one forward, and place() would clamp a second FW
-    // call onto the taker himself (it did: the "second forward" used
-    // to BE the taker, teleported behind the standing defender, which
-    // is why the shooter read as hidden in the old cover).
-    place(state, 'home', 'MF', 1, ...pt(1140, 462), 0, 'lunge');
-    const taker = place(state, 'home', 'FW', 0, ...pt(1082, 396), 0, null);
     place(state, 'home', 'GK', 0, ...pt(122, 402), 0, null);
-    setControlled(state, taker);
-    // The ball a stride off the line, low and rising slightly, with
-    // the flight trail the game itself would have laid behind it.
+    place(state, 'away', 'MF', 0, ...pt(706, 420), 1.05, null); // pressing the passer, a beat late
+    place(state, 'away', 'DF', 0, ...pt(990, 252), 0.8, null); // turning to chase the runner
+    place(state, 'away', 'DF', 1, ...pt(1018, 398), -1.2, null);
+    place(state, 'away', 'DF', 2, ...pt(988, 538), Math.PI, null);
+    place(state, 'away', 'MF', 1, ...pt(872, 520), -0.5, null); // recovering toward the lane
+    place(state, 'away', 'FW', 0, ...pt(615, 565), -0.9, null);
+    place(state, 'away', 'GK', 0, ...pt(1150, 378), Math.PI, null); // off his line, set
+    setControlled(state, runner);
+    // The pass itself: struck a blink ago from the No.5, skimming
+    // along the line to the runner's lead point, target line lit the
+    // way the game lights it, trail dotted behind it.
     const b = state.ball;
     b.owner = null;
-    b.x = SX(1154); b.y = SY(426); b.z = 10;
-    b.vx = 620; b.vy = 62; b.vz = 40;
+    b.x = SX(905); b.y = SY(397); b.z = 3;
+    b.vx = 500; b.vy = -255; b.vz = 30;
     b.lastTouch = 'home';
     b.trail = [
-      { x: SX(1092), y: SY(399), z: 2 }, { x: SX(1112), y: SY(408), z: 5 },
-      { x: SX(1132), y: SY(417), z: 8 }, { x: SX(1154), y: SY(426), z: 10 },
+      { x: SX(800), y: SY(449), z: 1 }, { x: SX(838), y: SY(428), z: 2 },
+      { x: SX(872), y: SY(412), z: 2 }, { x: SX(905), y: SY(397), z: 3 },
     ];
-    fileShot(state, taker, 640, 0.62, state.players.filter((p) => p.team === 'home' && p.role === 'MF')[1]);
+    b.targetLine = { x1: passer.x, y1: passer.y, x2: SX(1095), y2: SY(300) };
+    b.targetLineT = 0.45;
+    state.lastPass = { from: passer, to: runner, team: 'home', at: state.now };
   } else if (n === 2) {
     // THE SHAPE — the match 47 seconds old and still 0-0, told as one
     // real moment: the home midfielder has just played the through
@@ -160,11 +173,16 @@ export function applyShot(state, n) {
     // holds the 3-2-1 shape, so the formation still reads — but
     // nobody is standing in a parade line waiting for the whistle.
     state.time = 47; state.scoreHome = 0; state.scoreAway = 0;
-    state.stats = { shotsHome: 1, shotsAway: 1, possHome: 25, possAway: 22 };
+    state.stats = {
+      shotsHome: 1, shotsAway: 1, possHome: 25, possAway: 22,
+      passAttHome: 9, passOkHome: 7, passAttAway: 8, passOkAway: 6,
+      tackHome: 1, tackAway: 1,
+    };
     seedMomentum(state, 1, 47, 0.25, 0); // an even start: nearly flat
     poseKickoff(state, 0.55, null);
     const passer = place(state, 'home', 'MF', 1, ...pt(672, 326), 0.1, null);
     const runner = place(state, 'home', 'FW', 0, ...pt(1006, 292), 0.05, null);
+    runner.stamina = 96; // 47 seconds in, the legs the telemetry strip reports are fresh
     place(state, 'home', 'MF', 0, ...pt(520, 470), 0, null);
     place(state, 'home', 'DF', 0, ...pt(250, 250), 0, null);
     place(state, 'home', 'DF', 1, ...pt(280, 402), 0, null);
@@ -198,10 +216,15 @@ export function applyShot(state, n) {
     // filed by match.js's own ticker code from the filed shot below.
     state.phase = 'goal'; state.phaseT = 1.2;
     state.time = 172; state.scoreHome = 3; state.scoreAway = 2;
-    state.stats = { shotsHome: 11, shotsAway: 7, possHome: 90, possAway: 82 };
+    state.stats = {
+      shotsHome: 11, shotsAway: 7, possHome: 90, possAway: 82,
+      passAttHome: 38, passOkHome: 29, passAttAway: 35, passOkAway: 25,
+      tackHome: 5, tackAway: 6,
+    };
     seedMomentum(state, 7, 56, 1, 0.55);
     poseKickoff(state, 0.66, null);
     const scorer = place(state, 'home', 'FW', 0, ...pt(1010, 380), 0, null);
+    scorer.stamina = 64; // the strip reports the scorer's tank during the celebration
     const assist = place(state, 'home', 'MF', 1, ...pt(830, 470), 0.5, null);
     place(state, 'home', 'MF', 0, ...pt(760, 300), 0, null);
     place(state, 'home', 'DF', 0, ...pt(300, 300), 0, null);
@@ -241,7 +264,11 @@ export function applyShot(state, n) {
     // Possession seconds sum to the 180 the match actually lasted.
     state.phase = 'fulltime'; state.phaseT = 1;
     state.time = MATCH_SECONDS; state.scoreHome = 3; state.scoreAway = 2;
-    state.stats = { shotsHome: 12, shotsAway: 9, possHome: 94, possAway: 86 };
+    state.stats = {
+      shotsHome: 12, shotsAway: 9, possHome: 94, possAway: 86,
+      passAttHome: 41, passOkHome: 31, passAttAway: 38, passOkAway: 27,
+      tackHome: 5, tackAway: 7,
+    };
     // The scorer log the full-time panel reads: five goals that add
     // up to 3-2, the last of them the 2:52 winner shot 3 celebrates.
     const log = (team, num, time) => ({ team, num, name: PLAYER_NAMES[team][num], time });
