@@ -1,88 +1,89 @@
-// The pre-match title card: a broadcast-style match graphic that sits
-// over the frozen kick-off frame until the user clicks or presses
-// Enter. Like the radar and the broadcast furniture it is a DOM
-// overlay on the stage, so the 2D and 3D views share the same card.
-// It never appears in shot mode (main.js does not create it there),
-// and once dismissed it removes itself from the DOM entirely — there
-// is no title state left in the match for anything else to trip over.
+// The pre-match title screen: a football-game menu laid over the
+// frozen kick-off frame until the user clicks or presses Enter —
+// a slate match bar across the top with both crests, the home
+// side's formation diagram on a white panel at the left, and the
+// big menu tiles at the right (theme.js owns the language; this
+// file only arranges it). It never appears in shot mode (main.js
+// does not create it there), and once dismissed it removes itself
+// from the DOM entirely — there is no title state left in the
+// match for anything else to trip over.
 //
-// The card is also where the game is picked: POCKET, the 7-a-side cup,
-// or REAL 11, eleven a side on a real-proportioned pitch. The mode is
-// a page-level fact (config.js settles it at load from ?mode=), so a
-// switch is a reload with the parameter set or cleared — the card
-// never tries to rebuild a match mid-flight.
+// The screen is also where the game is picked: POCKET, the
+// 7-a-side cup, or REAL 11, eleven a side on a real-proportioned
+// pitch. The mode is a page-level fact (config.js settles it at
+// load from ?mode=), so a switch is a reload with the parameter
+// set or cleared — the card never tries to rebuild a match
+// mid-flight.
 import { CUP_TITLE, FORM_LABEL, PLAYER_NAMES, REAL_MODE, TEAMS } from './config.js';
+import { crestSVG, formationPanelHTML, injectTheme } from './theme.js';
 
 export function createTitle(stage, onStart) {
+  injectTheme(stage);
   const style = document.createElement('style');
   style.textContent = `
-    #title { position:absolute; inset:0; z-index:20; display:flex; align-items:center; justify-content:center;
-      background:radial-gradient(ellipse at 50% 38%, rgba(8,16,30,0.55) 0%, rgba(4,8,16,0.88) 78%);
-      font-family:Arial, sans-serif; cursor:pointer; transition:opacity 0.35s ease; }
+    #title { position:absolute; inset:0; z-index:20; cursor:pointer; transition:opacity 0.35s ease;
+      background:linear-gradient(180deg, rgba(6,10,18,0.42) 0%, rgba(6,10,18,0.66) 100%);
+      font-family:Arial, Helvetica, sans-serif; }
     #title.gone { opacity:0; pointer-events:none; }
-    #title .card { text-align:center; color:#fff; padding:34px 64px 30px; }
-    #title .kicker { font-weight:900; font-size:14px; letter-spacing:6px; color:#ffd60a; }
-    #title .name { margin-top:6px; font-weight:900; font-size:76px; line-height:1.02; letter-spacing:1px;
-      text-shadow:0 4px 24px rgba(0,0,0,0.65); }
-    #title .name .thin { color:#ffd60a; }
-    #title .cup { margin-top:4px; font-weight:900; font-size:25px; letter-spacing:9px; color:#dfe9f7; }
-    #title .rule { width:340px; height:3px; margin:20px auto 18px; background:linear-gradient(90deg, ${TEAMS.home.color}, #ffd60a, ${TEAMS.away.color}); border-radius:2px; }
-    #title .modes { display:flex; justify-content:center; gap:10px; margin-bottom:18px; }
-    #title .modes button { pointer-events:auto; cursor:pointer; padding:9px 22px; border-radius:20px;
-      background:rgba(10,20,38,0.82); border:2px solid rgba(255,255,255,0.28); color:#b9cbe4;
-      font-family:Arial, sans-serif; font-weight:900; font-size:14.5px; letter-spacing:1.5px; }
-    #title .modes button .sub { display:block; margin-top:2px; font-size:10.5px; font-weight:700; letter-spacing:1px; color:#7e93b5; }
-    #title .modes button.on { border-color:#ffd60a; color:#ffd60a; background:rgba(60,48,4,0.55); }
-    #title .modes button.on .sub { color:#ffe9a8; }
-    #title .matchup { display:flex; align-items:stretch; justify-content:center; gap:14px; }
-    #title .side { width:238px; padding:12px 10px 11px; border-radius:10px; background:rgba(10,20,38,0.82);
-      border:2px solid rgba(255,255,255,0.16); }
-    #title .side.h { border-color:${TEAMS.home.color}; }
-    #title .side.a { border-color:${TEAMS.away.color}; }
-    #title .side .tn { font-weight:900; font-size:21px; letter-spacing:0.5px; }
-    #title .side.h .tn { color:#ff8f93; }
-    #title .side.a .tn { color:#8fb8ff; }
-    #title .side .form { margin-top:3px; font-weight:900; font-size:14px; letter-spacing:3px; color:#ffd60a; }
-    #title .side .men { margin-top:6px; font-weight:700; font-size:13.5px; color:#cfe0f5; }
-    #title .vs { align-self:center; font-weight:900; font-size:24px; color:#ffd60a; }
-    #title .controls { margin-top:18px; font-weight:600; font-size:14.5px; color:#b9cbe4; letter-spacing:0.3px; }
-    #title .go { display:inline-block; margin-top:20px; padding:13px 42px; border-radius:28px;
-      background:#e53238; border:2px solid rgba(255,255,255,0.55); font-weight:900; font-size:21px;
-      letter-spacing:2px; color:#fff; box-shadow:0 6px 22px rgba(0,0,0,0.55); animation:tpulse 1.5s ease-in-out infinite; }
-    @keyframes tpulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.045); } }
+    #title .t-main { display:flex; gap:14px; width:1100px; margin:26px auto 0; align-items:flex-start; }
+    #title .t-left { width:478px; flex:none; display:flex; flex-direction:column; gap:10px; }
+    #title .t-away { display:flex; align-items:center; gap:12px; padding:9px 16px; }
+    #title .t-away .an { font-weight:900; font-size:17px; letter-spacing:0.5px; }
+    #title .t-away .af { font-weight:700; font-size:12.5px; color:var(--ui-ink3); letter-spacing:1px; }
+    #title .t-away .amen { margin-left:auto; font-weight:700; font-size:12px; color:var(--ui-ink2); text-align:right; }
+    #title .t-tiles { flex:1; }
+    #title .tile-kick { grid-column:1 / -1; padding:20px 22px; animation:tpulse 1.6s ease-in-out infinite; }
+    #title .tile-kick .t-lab { font-size:30px; }
+    #title .tile-kick .t-sub { font-size:12.5px; }
+    #title .tile-how { grid-column:1 / -1; }
+    #title .tile-how .how { margin-top:7px; font-weight:600; font-size:13.5px; line-height:1.55; color:var(--ui-ink2); }
+    @keyframes tpulse { 0%,100% { transform:scale(1); } 50% { transform:scale(1.018); } }
   `;
   stage.appendChild(style);
   const el = document.createElement('div');
   el.id = 'title';
-  // The three names on each side: the striker, the engine, the keeper
-  // — by shirt number, which differs between the two games' shapes.
-  const menNums = REAL_MODE ? { home: [9, 7, 1], away: [10, 8, 1] } : { home: [7, 5, 1], away: [7, 5, 1] };
-  const men = (team) => menNums[team].map((n) => `No.${n} ${PLAYER_NAMES[team][n]}`).join(' · ');
-  const form = (team) => FORM_LABEL[team].split('-').join(' — ');
+  // The three names the away strip credits: the striker, the
+  // engine, the keeper — by shirt number, which differs between
+  // the two games' shapes.
+  const menNums = REAL_MODE ? [10, 8, 1] : [7, 5, 1];
+  const amen = menNums.map((n) => `No.${n} ${PLAYER_NAMES.away[n]}`).join(' · ');
   el.innerHTML = `
-    <div class="card">
-      <div class="kicker">TONIGHT · POCKET PITCH STADIUM</div>
-      <div class="name">POCKET <span class="thin">PITCH</span></div>
-      <div class="cup">${CUP_TITLE}</div>
-      <div class="rule"></div>
-      <div class="modes">
-        <button type="button" data-mode="pocket" class="${REAL_MODE ? '' : 'on'}">POCKET 7v7<span class="sub">3-2-1 · 3 MINUTES</span></button>
-        <button type="button" data-mode="real" class="${REAL_MODE ? 'on' : ''}">REAL 11<span class="sub">11v11 · REAL PITCH · 4 MINUTES</span></button>
+    <div class="ui-topbar">
+      ${crestSVG('home', 46)}
+      <div class="tb-mid">
+        <div class="tb-small">TONIGHT · POCKET PITCH STADIUM · ${CUP_TITLE}</div>
+        <div class="tb-big">CRIMSON COMETS <span class="dim">v</span> AZURE WAVES</div>
       </div>
-      <div class="matchup">
-        <div class="side h"><div class="tn">CRIMSON COMETS</div><div class="form">${form('home')}</div><div class="men">${men('home')}</div></div>
-        <div class="vs">VS</div>
-        <div class="side a"><div class="tn">AZURE WAVES</div><div class="form">${form('away')}</div><div class="men">${men('away')}</div></div>
+      ${crestSVG('away', 46)}
+    </div>
+    <div class="t-main">
+      <div class="t-left">
+        ${formationPanelHTML('home')}
+        <div class="ui-panel t-away">
+          ${crestSVG('away', 34)}
+          <div><div class="an" style="color:${TEAMS.away.color}">AZURE WAVES</div>
+          <div class="af">${FORM_LABEL.away} · AWAY</div></div>
+          <div class="amen">${amen}</div>
+        </div>
       </div>
-      <div class="controls">WASD move · J pass · K shoot · hold SPACE for a power shot · SHIFT sprint · L tackle · TAB switch · CLICK pass to a point</div>
-      <div class="go">CLICK OR PRESS ENTER — KICK OFF</div>
+      <div class="ui-tiles t-tiles">
+        <button type="button" class="ui-tile hero tile-kick"><div class="t-lab">Kick Off ▸</div>
+          <div class="t-sub">Click or press Enter to play</div></button>
+        <button type="button" class="ui-tile ${REAL_MODE ? '' : 'on'}" data-mode="pocket">
+          <div class="t-lab">Pocket 7v7</div><div class="t-sub">3-2-1 · 3 minutes · the cup</div></button>
+        <button type="button" class="ui-tile ${REAL_MODE ? 'on' : ''}" data-mode="real">
+          <div class="t-lab">Real 11</div><div class="t-sub">11v11 · real pitch · 4 minutes</div></button>
+        <div class="ui-tile static tile-how"><div class="t-lab" style="font-size:15px">How to play</div>
+          <div class="how">WASD move · J pass · K shoot · hold SPACE for a power shot · SHIFT sprint<br>
+          L tackle · TAB switch player · CLICK pass to a point · ESC / P pause</div></div>
+      </div>
     </div>`;
   stage.appendChild(el);
 
-  // Mode buttons: a switch is a reload with ?mode= set or cleared
+  // Mode tiles: a switch is a reload with ?mode= set or cleared
   // (every other parameter, like ?renderer=2d, rides along). They
-  // must not fall through to the card's click-to-start.
-  for (const btn of el.querySelectorAll('.modes button')) {
+  // must not fall through to the screen's click-to-start.
+  for (const btn of el.querySelectorAll('[data-mode]')) {
     btn.addEventListener('click', (ev) => {
       ev.stopPropagation();
       const want = btn.dataset.mode;

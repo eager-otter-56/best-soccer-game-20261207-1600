@@ -14,7 +14,8 @@ export function createRadar(stage) {
   const el = document.createElement('canvas');
   el.width = W; el.height = H; // attribute size is the display size: index.html scopes its canvas rule to #game
   el.style.cssText = 'position:absolute; right:24px; bottom:44px;' +
-    'pointer-events:none; border-radius:8px; z-index:5;';
+    'pointer-events:none; border-radius:3px; z-index:5;' +
+    'border:1px solid #d4dae2; box-shadow:0 3px 10px rgba(6,12,24,0.3);';
   stage.appendChild(el);
   const g = el.getContext('2d');
 
@@ -26,15 +27,16 @@ export function createRadar(stage) {
     el.style.display = state.phase === 'fulltime' ? 'none' : 'block';
     if (state.phase === 'fulltime') return;
     g.clearRect(0, 0, W, H);
-    // Panel and label.
-    g.fillStyle = 'rgba(8,16,28,0.74)';
+    // Panel and label: the white ground of the design system
+    // (theme.js), the pitch drawn on it in a quiet grey-green.
+    g.fillStyle = '#f7f8fa';
     g.fillRect(0, 0, W, H);
-    g.fillStyle = '#9db4d8';
+    g.fillStyle = '#7c8aa0';
     g.font = '700 9px Arial, sans-serif';
     g.textAlign = 'left'; g.textBaseline = 'middle';
     g.fillText('LIVE RADAR', PAD_X, 9);
     // The miniature pitch: boundary, halfway line, centre circle, boxes.
-    g.strokeStyle = 'rgba(255,255,255,0.75)';
+    g.strokeStyle = '#a7b8ad';
     g.lineWidth = 1;
     g.strokeRect(PAD_X, PAD_TOP, PW, PH);
     g.beginPath();
@@ -49,7 +51,7 @@ export function createRadar(stage) {
       const x = Math.max(PAD_X + 2, Math.min(PAD_X + PW - 2, mx(p.x)));
       const y = Math.max(PAD_TOP + 2, Math.min(PAD_TOP + PH - 2, my(p.y)));
       if (p.controlled) {
-        g.strokeStyle = '#ffd60a'; g.lineWidth = 2;
+        g.strokeStyle = '#101f3c'; g.lineWidth = 2;
         g.beginPath(); g.arc(x, y, 6.5, 0, Math.PI * 2); g.stroke();
       }
       g.beginPath(); g.arc(x, y, 3.4, 0, Math.PI * 2);

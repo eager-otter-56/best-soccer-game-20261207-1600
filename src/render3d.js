@@ -9,7 +9,8 @@
 // the pitch sees the game the same way round as the 2D view.
 import { GOAL_DEPTH, GOAL_W, GOAL_Y0, GOAL_Y1, LAST_MINUTE_WARN, MARK, MATCH_SECONDS, PITCH, REAL_MODE, SHOT_SPEED, TEAMS, VIEW_H, VIEW_W, crowdHash } from './config.js';
 import { clockText, goalLogText, goalScorerText, possessionPct } from './match.js';
-import { computeRatings, ratingColor } from './ratings.js';
+import { computeRatings, ratingColorLight } from './ratings.js';
+import { crestSVG } from './theme.js';
 import { shotAimY } from './ball.js';
 
 const S = 10; // game pixels per world unit
@@ -37,82 +38,88 @@ const KIT3D = {
 function buildHud(stage) {
   const style = document.createElement('style');
   style.textContent = `
-    #hud3d { position:absolute; inset:0; pointer-events:none; font-family:Arial, sans-serif; overflow:hidden; }
+    #hud3d { position:absolute; inset:0; pointer-events:none; font-family:Arial, Helvetica, sans-serif; overflow:hidden; }
     #hud3d .bug { position:absolute; left:24px; top:12px; display:flex; align-items:stretch; height:44px;
       border:1px solid #05080e; border-radius:2px; overflow:hidden; color:#fff;
-      background:rgba(10,20,38,0.85); box-shadow:0 3px 8px rgba(0,0,0,0.55); }
-    #hud3d .bug .clock { display:flex; align-items:center; padding:0 13px; background:#eef1f4;
-      font-weight:900; font-size:22px; font-family:Arial, sans-serif; color:#0a1424; }
+      background:var(--ui-panel); box-shadow:0 3px 8px rgba(0,0,0,0.55); }
+    #hud3d .bug .clock { display:flex; align-items:center; padding:0 13px; background:var(--ui-panel);
+      font-weight:900; font-size:22px; font-family:Arial, Helvetica, sans-serif; color:var(--ui-ink); }
     #hud3d .bug .clock.ftime { font-size:15px; letter-spacing:1px; }
     #hud3d .bug .chip { display:flex; align-items:center; padding:0 12px; font-weight:900; font-size:19px; letter-spacing:0.5px;
       border-left:1px solid rgba(0,0,0,0.4); }
-    #hud3d .bug .chip.h { background:#d81f26; }
-    #hud3d .bug .chip.a { background:#0a4bd6; }
-    #hud3d .bug .nums { display:flex; align-items:center; padding:0 14px; background:rgba(16,28,51,0.88); font-weight:900; font-size:24px;
+    #hud3d .bug .chip svg { margin-right:7px; }
+    #hud3d .bug .chip.h { background:#e53238; }
+    #hud3d .bug .chip.a { background:#2b6fe0; }
+    #hud3d .bug .nums { display:flex; align-items:center; padding:0 14px; background:#101f3c; font-weight:900; font-size:24px;
       border-left:1px solid rgba(0,0,0,0.4); }
     #hud3d .goal { position:absolute; left:425px; top:150px; width:430px; padding:10px 0 14px; text-align:center;
-      background:rgba(16,28,51,0.82); border:3px solid #ffd60a; border-radius:14px; display:none; }
-    #hud3d .goal .big { font-weight:900; font-size:46px; color:#ffd60a; line-height:1.05; }
-    #hud3d .goal .sub { font-weight:700; font-size:18px; color:#fff; }
-    #hud3d .goal .scorer { margin-top:4px; font-weight:700; font-size:15px; color:#ffd60a; white-space:nowrap; }
+      background:var(--ui-panel); border:1px solid var(--ui-line); border-top:5px solid var(--ui-accent);
+      border-radius:var(--ui-radius); box-shadow:var(--ui-shadow); display:none; }
+    #hud3d .goal .big { font-weight:900; font-size:46px; color:var(--ui-accent); line-height:1.05; }
+    #hud3d .goal .sub { font-weight:700; font-size:18px; color:var(--ui-ink); }
+    #hud3d .goal .scorer { margin-top:4px; font-weight:700; font-size:15px; color:var(--ui-ink2); white-space:nowrap; }
     #hud3d .notice { position:absolute; left:530px; top:146px; width:220px; height:40px; line-height:40px; text-align:center;
-      background:rgba(16,28,51,0.85); border-radius:10px; font-weight:700; font-size:20px; color:#fff; display:none; }
-    #hud3d .help { position:absolute; left:24px; bottom:42px; padding:5px 12px; background:rgba(10,18,32,0.8);
-      border-radius:8px; font-weight:600; font-size:15px; color:#dfe9f7; display:none; }
+      background:var(--ui-panel); border:1px solid var(--ui-line); border-radius:var(--ui-radius);
+      box-shadow:0 3px 10px rgba(6,12,24,0.3); font-weight:700; font-size:20px; color:var(--ui-ink); display:none; }
+    #hud3d .help { position:absolute; left:24px; bottom:42px; padding:5px 12px; background:var(--ui-panel);
+      border:1px solid var(--ui-line); border-radius:var(--ui-radius); box-shadow:0 3px 10px rgba(6,12,24,0.3);
+      font-weight:600; font-size:15px; color:var(--ui-ink); display:none; }
     #hud3d .gauge { position:absolute; left:50%; bottom:44px; transform:translateX(-50%); width:300px;
       text-align:center; display:none; }
     #hud3d .gauge .lab { font-weight:900; font-size:14px; letter-spacing:3px; color:#fff;
       text-shadow:0 1px 4px rgba(0,0,0,0.9); margin-bottom:5px; }
     #hud3d .gauge .track { height:18px; background:rgba(0,0,0,0.68); border:2px solid rgba(255,255,255,0.9);
-      border-radius:10px; overflow:hidden; }
+      border-radius:3px; overflow:hidden; }
     #hud3d .gauge i { display:block; height:100%; background:#ffd60a; }
     #hud3d .ft { position:absolute; inset:0; background:rgba(8,14,28,0.72); display:none; }
-    #hud3d .ft .panel { position:absolute; left:170px; top:40px; width:940px; height:712px; background:#101c33;
-      border:3px solid #ffd60a; border-radius:20px; text-align:center; color:#fff; }
-    #hud3d .ft .title { margin-top:12px; font-weight:900; font-size:40px; color:#ffd60a; }
+    #hud3d .ft .panel { position:absolute; left:170px; top:40px; width:940px; height:712px; background:var(--ui-panel);
+      border:1px solid var(--ui-line); border-top:6px solid var(--ui-accent); border-radius:var(--ui-radius);
+      box-shadow:var(--ui-shadow); text-align:center; color:var(--ui-ink); }
+    #hud3d .ft .title { margin-top:12px; font-weight:900; font-size:40px; color:var(--ui-ink); letter-spacing:1px; }
     #hud3d .ft .score { margin-top:6px; font-weight:900; font-size:50px; }
-    #hud3d .ft .winner { margin:12px auto 0; width:500px; padding:7px 0; border-radius:10px; font-weight:900; font-size:24px; color:#fff; background:#54677f; }
-    #hud3d .ft .scorers { margin:10px 44px 0; font-weight:700; font-size:16px; line-height:1.45; color:#ffe9a8; }
+    #hud3d .ft .winner { margin:12px auto 0; width:500px; padding:7px 0; border-radius:var(--ui-radius); font-weight:900; font-size:24px; color:#fff; background:#54677f; }
+    #hud3d .ft .scorers { margin:10px 44px 0; font-weight:700; font-size:16px; line-height:1.45; color:var(--ui-ink2); }
     #hud3d .ft .xg { margin-top:10px; }
-    #hud3d .ft .xg .xglab { font-weight:700; font-size:11px; letter-spacing:2px; color:#9db4d8; }
+    #hud3d .ft .xg .xglab { font-weight:700; font-size:11px; letter-spacing:2px; color:var(--ui-ink3); }
     #hud3d .ft .xg .xgbar { margin-top:6px; display:flex; align-items:center; justify-content:center; gap:12px; }
     #hud3d .ft .xg .xv { font-weight:900; font-size:17px; width:46px; }
     #hud3d .ft .xg .xv.xh { text-align:right; }
     #hud3d .ft .xg .xv.xa { text-align:left; }
-    #hud3d .ft .xg .track { display:flex; width:500px; height:16px; border-radius:5px; overflow:hidden; }
+    #hud3d .ft .xg .track { display:flex; width:500px; height:16px; border-radius:3px; overflow:hidden; }
     #hud3d .ft .xg .track .xh { background:#e53238; }
     #hud3d .ft .xg .track .xa { background:#2b6fe0; }
     #hud3d .ft .potm { margin:10px 80px 0; height:78px; display:none; align-items:center; text-align:left;
-      background:rgba(255,214,10,0.12); border:1.5px solid #ffd60a; border-radius:12px; padding:0 24px; box-sizing:border-box; }
-    #hud3d .ft .potm .plab { font-weight:900; font-size:11px; letter-spacing:2px; color:#ffd60a; }
+      background:#ffffff; border:1px solid var(--ui-line); border-left:5px solid var(--ui-accent);
+      border-radius:var(--ui-radius); padding:0 24px; box-sizing:border-box; }
+    #hud3d .ft .potm .plab { font-weight:900; font-size:11px; letter-spacing:2px; color:var(--ui-accent); }
     #hud3d .ft .potm .pname { font-weight:900; font-size:26px; margin-top:3px; }
-    #hud3d .ft .potm .pcite { font-weight:700; font-size:13px; color:#cfe0f5; margin-top:3px; }
-    #hud3d .ft .potm .prate { margin-left:auto; font-weight:900; font-size:46px; color:#ffd60a; }
+    #hud3d .ft .potm .pcite { font-weight:700; font-size:13px; color:var(--ui-ink2); margin-top:3px; }
+    #hud3d .ft .potm .prate { margin-left:auto; font-weight:900; font-size:46px; color:var(--ui-accent); }
     #hud3d .ft .ratings { margin:12px 28px 0; display:none; gap:32px; text-align:left; }
     #hud3d .ft .ratings .col { flex:1; }
     #hud3d .ft .ratings .rhead { font-weight:900; font-size:16px; display:flex; align-items:center; gap:8px; }
-    #hud3d .ft .ratings .rhead i { width:14px; height:14px; display:inline-block; }
-    #hud3d .ft .ratings .rrow { display:flex; align-items:baseline; height:29px; margin-top:0; border-radius:6px; }
+    #hud3d .ft .ratings .rhead svg { flex:none; }
+    #hud3d .ft .ratings .rrow { display:flex; align-items:baseline; height:29px; margin-top:0; border-radius:3px; }
     #hud3d .ft .ratings .rrow.first { margin-top:9px; }
-    #hud3d .ft .ratings .rrow.best { background:rgba(255,214,10,0.10); box-shadow:inset 4px 0 0 #ffd60a; margin-left:-8px; padding-left:8px; }
+    #hud3d .ft .ratings .rrow.best { background:rgba(229,50,56,0.08); box-shadow:inset 4px 0 0 var(--ui-accent); margin-left:-8px; padding-left:8px; }
     #hud3d .ft .ratings .rr { font-weight:900; font-size:21px; width:46px; }
     #hud3d .ft .ratings .rn { font-weight:700; font-size:16px; }
-    #hud3d .ft .ratings .rt { font-weight:700; font-size:10px; letter-spacing:1px; color:#7e93b5; margin-left:7px; }
-    #hud3d .ft .ratings .rm { margin-left:auto; font-weight:700; font-size:12.5px; color:#9db4d8; }
+    #hud3d .ft .ratings .rt { font-weight:700; font-size:10px; letter-spacing:1px; color:var(--ui-ink3); margin-left:7px; }
+    #hud3d .ft .ratings .rm { margin-left:auto; font-weight:700; font-size:12.5px; color:var(--ui-ink2); }
     #hud3d .ft .possbar { margin:12px auto 0; width:400px; }
-    #hud3d .ft .possbar .lab { font-weight:700; font-size:11px; letter-spacing:2px; color:#9db4d8; margin-bottom:5px; }
-    #hud3d .ft .possbar .track { display:flex; height:16px; border-radius:5px; overflow:hidden; }
+    #hud3d .ft .possbar .lab { font-weight:700; font-size:11px; letter-spacing:2px; color:var(--ui-ink3); margin-bottom:5px; }
+    #hud3d .ft .possbar .track { display:flex; height:16px; border-radius:3px; overflow:hidden; }
     #hud3d .ft .possbar .ph { background:#e53238; color:#fff; font-weight:900; font-size:12px; line-height:16px; text-align:left; padding-left:7px; box-sizing:border-box; }
     #hud3d .ft .possbar .pa { background:#2b6fe0; color:#fff; font-weight:900; font-size:12px; line-height:16px; text-align:right; padding-right:7px; box-sizing:border-box; }
     #hud3d .ft .cuprun { margin-top:12px; display:none; align-items:center; justify-content:center; gap:12px; }
-    #hud3d .ft .cuprun .bdg { width:54px; height:54px; border-radius:50%; border:2.5px solid #ffd60a;
-      background:rgba(255,214,10,0.16); display:flex; flex-direction:column; align-items:center; justify-content:center; }
-    #hud3d .ft .cuprun .bdg .rl { font-weight:900; font-size:10.5px; color:#9db4d8; }
-    #hud3d .ft .cuprun .bdg .rs { font-weight:900; font-size:15px; color:#fff; margin-top:1px; }
-    #hud3d .ft .cuprun .bdg.fin { background:#ffd60a; }
-    #hud3d .ft .cuprun .bdg.fin .rl { color:#101c33; }
-    #hud3d .ft .cuprun .bdg.fin .rs { color:#101c33; }
-    #hud3d .ft .cuprun .arr { font-weight:900; font-size:22px; color:#ffd60a; }
+    #hud3d .ft .cuprun .bdg { width:54px; height:54px; border-radius:50%; border:2.5px solid var(--ui-ink);
+      background:#ffffff; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+    #hud3d .ft .cuprun .bdg .rl { font-weight:900; font-size:10.5px; color:var(--ui-ink3); }
+    #hud3d .ft .cuprun .bdg .rs { font-weight:900; font-size:15px; color:var(--ui-ink); margin-top:1px; }
+    #hud3d .ft .cuprun .bdg.fin { background:var(--ui-accent); border-color:var(--ui-accent-dark); }
+    #hud3d .ft .cuprun .bdg.fin .rl { color:rgba(255,255,255,0.85); }
+    #hud3d .ft .cuprun .bdg.fin .rs { color:#fff; }
+    #hud3d .ft .cuprun .arr { font-weight:900; font-size:22px; color:var(--ui-ink3); }
     #hud3d .ft .panel.real .ratings { margin-top:8px; }
     #hud3d .ft .panel.real .rrow { height:21px; }
     #hud3d .ft .panel.real .rrow.first { margin-top:6px; }
@@ -130,13 +137,14 @@ function buildHud(stage) {
     #hud3d .ft .panel.withcup .possbar { margin-top:8px; }
     #hud3d .ft .panel.withcup .xg { margin-top:8px; }
     #hud3d .ft .again { position:absolute; left:520px; top:680px; width:240px; height:48px; line-height:48px;
-      background:#e53238; border-radius:12px; font-weight:900; font-size:23px; color:#fff; text-align:center; }
+      background:#e53238; border-radius:var(--ui-radius); box-shadow:0 4px 14px rgba(6,12,24,0.35);
+      font-weight:900; font-size:23px; color:#fff; text-align:center; }
   `;
   stage.appendChild(style);
   const hud = document.createElement('div');
   hud.id = 'hud3d';
   hud.innerHTML = `
-    <div class="bug"><span class="clock">00:00</span><span class="chip h">COM</span><span class="nums">0 — 0</span><span class="chip a">WAV</span></div>
+    <div class="bug"><span class="clock">00:00</span><span class="chip h">${crestSVG('home', 27)}COM</span><span class="nums">0 — 0</span><span class="chip a">${crestSVG('away', 27)}WAV</span></div>
     <div class="goal"><div class="big">GOAL!</div><div class="sub"></div><div class="scorer"></div></div>
     <div class="notice"></div>
     <div class="help">WASD move · J pass · K shoot (hold Space for power) · Shift sprint · L tackle · Tab switch player</div>
@@ -1003,7 +1011,7 @@ export function createRenderer3D(canvas) {
     const blink = lowTime && Math.floor(state.now * 2.5) % 2 === 0;
     hud.clock.textContent = ft ? 'FULL TIME' : clockText(state);
     hud.clock.classList.toggle('ftime', ft); // not 'ft': that class is the overlay's own
-    hud.clock.style.color = blink ? '#e53238' : '#0a1424';
+    hud.clock.style.color = blink ? '#e53238' : '#101f3c';
     // GOAL banner: it springs in — an ease-out-back scale that
     // overshoots a touch as it drops the last pixels home, settled
     // by half a second, the scorer's name fading in a beat behind
@@ -1087,11 +1095,11 @@ export function createRenderer3D(canvas) {
         } else hud.ftPotm.style.display = 'none';
         hud.ftRatings.style.display = 'flex';
         const head = (team) =>
-          `<i style="background:${team === 'home' ? '#e53238' : '#2b6fe0'}"></i>${team === 'home' ? 'COMETS' : 'WAVES'}`;
+          `${crestSVG(team, 22)}${team === 'home' ? 'COMETS' : 'WAVES'}`;
         const rowHtml = (row, i) =>
           `<div class="rrow${i === 0 ? ' first' : ''}${row.potm ? ' best' : ''}">` +
-          `<span class="rr" style="color:${ratingColor(row.rating)}">${row.ratingText}</span>` +
-          `<span class="rn"${row.potm ? ' style="color:#ffd60a"' : ''}>${row.name}</span>` +
+          `<span class="rr" style="color:${ratingColorLight(row.rating)}">${row.ratingText}</span>` +
+          `<span class="rn"${row.potm ? ' style="color:#e53238"' : ''}>${row.name}</span>` +
           `<span class="rt">${row.engine ? `${row.tag} · ENGINE` : row.tag}</span>` +
           `<span class="rm">${row.micro}</span></div>`;
         hud.ftHeadH.innerHTML = head('home');

@@ -13,26 +13,28 @@ const MOM_W = 208, MOM_H = 46;
 export function createBroadcast(stage) {
   const style = document.createElement('style');
   style.textContent = `
-    #bcast { position:absolute; inset:0; pointer-events:none; font-family:Arial, sans-serif; overflow:hidden; z-index:6; }
+    #bcast { position:absolute; inset:0; pointer-events:none; font-family:Arial, Helvetica, sans-serif; overflow:hidden; z-index:6; }
     #bcast .live { position:absolute; right:24px; top:12px; display:flex; align-items:center; gap:7px;
-      padding:5px 12px 5px 10px; background:rgba(10,20,38,0.85); border-radius:13px;
-      border:1px solid rgba(255,255,255,0.25); color:#fff; font-weight:900; font-size:13px; letter-spacing:2px; }
+      padding:5px 12px 5px 10px; background:var(--ui-panel); border-radius:var(--ui-radius);
+      border:1px solid var(--ui-line); box-shadow:0 3px 10px rgba(6,12,24,0.3);
+      color:var(--ui-ink); font-weight:900; font-size:13px; letter-spacing:2px; }
     #bcast .live .dot { width:9px; height:9px; border-radius:50%; background:#ff2d2d;
       box-shadow:0 0 7px rgba(255,45,45,0.9); }
-    #bcast .mom { position:absolute; right:24px; top:46px; background:rgba(8,16,28,0.74);
-      border-radius:8px; padding:5px 8px 4px; }
+    #bcast .mom { position:absolute; right:24px; top:46px; background:var(--ui-panel);
+      border:1px solid var(--ui-line); border-radius:var(--ui-radius);
+      box-shadow:0 3px 10px rgba(6,12,24,0.3); padding:5px 8px 4px; }
     #bcast .mom .lab { display:flex; justify-content:space-between; font-weight:700; font-size:9px;
-      letter-spacing:1px; color:#9db4d8; margin-bottom:2px; }
-    #bcast .mom .lab .h { color:#ff8f93; }
-    #bcast .mom .lab .a { color:#8fb8ff; }
+      letter-spacing:1px; color:var(--ui-ink3); margin-bottom:2px; }
+    #bcast .mom .lab .h { color:#e53238; }
+    #bcast .mom .lab .a { color:#2b6fe0; }
     #bcast .ticker { position:absolute; left:50%; bottom:92px; transform:translateX(-50%);
       min-width:480px; max-width:720px; display:none; align-items:stretch;
-      background:rgba(10,20,38,0.88); border-radius:6px; overflow:hidden;
-      box-shadow:0 4px 18px rgba(0,0,0,0.5); }
+      background:var(--ui-panel); border:1px solid var(--ui-line); border-radius:var(--ui-radius); overflow:hidden;
+      box-shadow:0 6px 20px rgba(6,12,24,0.4); }
     #bcast .ticker .bar { width:8px; flex:none; }
     #bcast .ticker .body { padding:8px 18px 9px 14px; }
-    #bcast .ticker .title { font-weight:900; font-size:20px; color:#fff; letter-spacing:0.4px; white-space:nowrap; }
-    #bcast .ticker .sub { margin-top:2px; font-weight:700; font-size:13.5px; color:#ffd60a; white-space:nowrap; }
+    #bcast .ticker .title { font-weight:900; font-size:20px; color:var(--ui-ink); letter-spacing:0.4px; white-space:nowrap; }
+    #bcast .ticker .sub { margin-top:2px; font-weight:700; font-size:13.5px; color:var(--ui-ink2); white-space:nowrap; }
   `;
   stage.appendChild(style);
   const root = document.createElement('div');
@@ -65,9 +67,9 @@ export function createBroadcast(stage) {
     // The strip: a centre line, then one bar per sampled second — red
     // reaching up for home pressure, blue reaching down for away, the
     // newest second at the right edge.
-    g.fillStyle = 'rgba(255,255,255,0.10)';
+    g.fillStyle = '#eceff3';
     g.fillRect(0, 0, MOM_W, mid);
-    g.strokeStyle = 'rgba(255,255,255,0.45)';
+    g.strokeStyle = '#c3ccd8';
     g.lineWidth = 1;
     g.beginPath(); g.moveTo(0, mid + 0.5); g.lineTo(MOM_W, mid + 0.5); g.stroke();
     const samples = state.momentum || [];
@@ -81,7 +83,7 @@ export function createBroadcast(stage) {
       else g.fillRect(x0 + i * bw + 0.5, mid, bw - 1, h);
     }
     if (samples.length === 0) {
-      g.fillStyle = 'rgba(255,255,255,0.35)';
+      g.fillStyle = 'rgba(16,31,60,0.35)';
       g.font = '700 10px Arial, sans-serif';
       g.textAlign = 'center'; g.textBaseline = 'middle';
       g.fillText('—', MOM_W / 2, mid);

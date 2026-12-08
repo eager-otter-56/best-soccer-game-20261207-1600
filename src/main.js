@@ -29,7 +29,10 @@
 // (telemetry.js, counts filed by ball.js / ai.js / match.js); and at
 // the whistle the full-time panel adds player ratings, a player of
 // the match and a team xG bar, all computed from the per-player
-// match record (ratings.js).
+// match record (ratings.js); Esc or P pauses a running match
+// behind a menu in the same design (pause.js); and every screen
+// speaks one visual language — white panels, ink type, the home
+// red as the accent, both clubs' crests — owned by theme.js.
 // The physics never knows which renderer is watching: the 2D fallback
 // mirrors the same state the 3D view draws.
 import { PITCH_K, VIEW_H, VIEW_W } from './config.js';
@@ -45,6 +48,8 @@ import { createRadar } from './radar.js';
 import { createBroadcast } from './broadcast.js';
 import { createTelemetry } from './telemetry.js';
 import { createTitle } from './title.js';
+import { createPause } from './pause.js';
+import { injectTheme } from './theme.js';
 import { applyShot } from './shots.js';
 
 const canvas = document.getElementById('game');
@@ -78,6 +83,10 @@ state.input = input;
 // The 3D view has no such mapping, so its mouse stays canvas-space,
 // as it always has.
 if (ctx) input.setMouseTransform(screenToWorld);
+// The design system (theme.js) goes in before any overlay: the
+// DOM furniture reads its variables, in shot mode too, where
+// neither the title card nor the pause menu is ever created.
+injectTheme(canvas.parentElement);
 // The radar is a DOM overlay on the stage, shared by both renderers;
 // created after the 3D HUD so it sits on top of it. The broadcast
 // graphics (LIVE, momentum, ticker) layer over that in turn.
@@ -105,6 +114,24 @@ if (shot) {
   // automated can stall waiting on the card.
   let started = false;
   const title = createTitle(canvas.parentElement, () => { started = true; });
+  // The pause menu (pause.js): Esc or P opens it over a running
+  // match and the world simply stops stepping while it is up — the
+  // clock lives in step(), so a paused match cannot drift — and
+  // its tiles are the way back in, a restart, the other renderer
+  // (a page-level fact like the mode, so a switch reloads with the
+  // parameter flipped), the sound toggle, or out to the title (a
+  // plain reload: the card is where an unstarted page lands).
+  const pause = createPause(canvas.parentElement, {
+    onResume: () => pause.close(),
+    onRestart: () => { restartMatch(state); pause.close(); },
+    onRenderer: () => {
+      const q = new URLSearchParams(window.location.search);
+      if (q.get('renderer') === '2d') q.delete('renderer'); else q.set('renderer', '2d');
+      window.location.search = q.toString();
+    },
+    onSound: () => { audio.muted = !audio.muted; return audio.muted; },
+    onQuit: () => window.location.reload(),
+  });
   radar.el.style.visibility = 'hidden';
   broadcast.el.style.visibility = 'hidden';
   telemetry.el.style.visibility = 'hidden';
@@ -116,7 +143,14 @@ if (shot) {
       radar.el.style.visibility = 'visible';
       broadcast.el.style.visibility = 'visible';
       telemetry.el.style.visibility = 'visible';
-      step(dt);
+      // The pause toggle: never over the full-time panel (that
+      // screen has its own way back in), and a staged still never
+      // reaches this loop at all.
+      if (state.phase !== 'fulltime' && (input.hit('Escape') || input.hit('KeyP'))) {
+        if (pause.isOpen()) pause.close(); else pause.open();
+      }
+      if (!pause.isOpen()) step(dt);
+      pause.update(state);
       radar.update(state);
       broadcast.update(state);
       telemetry.update(state);

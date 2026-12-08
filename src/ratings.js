@@ -146,3 +146,14 @@ export function ratingColor(rating) {
   if (rating >= 6.4) return '#cfe0f5';
   return '#7e93b5';
 }
+
+// The same scale for the white full-time panel (theme.js): gold
+// darkened until it reads on paper, a good night in ink, a quiet
+// one in the panel's greys. The thresholds never move — only the
+// ink does — so the two panels rank a night identically.
+export function ratingColorLight(rating) {
+  if (rating >= 8.2) return '#b8860b';
+  if (rating >= 7.0) return '#101f3c';
+  if (rating >= 6.4) return '#43536e';
+  return '#93a1b5';
+}
