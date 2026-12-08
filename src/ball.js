@@ -1,7 +1,7 @@
 // Ball physics and kicks: linear-ish friction with a minimum roll speed,
 // a pseudo-height (z) for rising shots, goal-line detection that runs
 // before any goalkeeper collision, and lead passes / tackles.
-import { BALL_FRICTION, BALL_MIN_ROLL, BALL_MAX_SPEED, BALL_R, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, GOAL_CY, PASS_SPEED, PITCH, SHOT_SPEED, TACKLE_RANGE } from './config.js';
+import { BALL_FRICTION, BALL_MIN_ROLL, BALL_R, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, GOAL_CY, GOAL_Z_MAX, PASS_SPEED, PITCH, SHOT_SPEED, TACKLE_COOLDOWN, TACKLE_RANGE } from './config.js';
 
 export function createBall() {
   return {
@@ -27,32 +27,44 @@ export function kickBall(state, ball, vx, vy, zKick) {
   ball.trail = [];
 }
 
-function nearestTeammate(state, passer, leadSeconds) {
+function nearestTeammate(state, passer, leadSeconds, toward, excludeGk) {
   // The most open teammate: furthest from his nearest opponent, with a
   // bonus for forward progress. Returns {player, tx, ty} with a lead point
   // ahead of the receiver's run, so the pass meets him where he is going.
+  // For the USER's passes the keeper is not a candidate — a J press
+  // that turns around and finds your own goalie is a misclick, not a
+  // tactic; the CPU keeps him as a build-up outlet, which is ordinary
+  // football. When `toward` (a clicked point) is given, alignment with
+  // that direction counts too: the pass goes to the best-placed man
+  // the click was actually aimed at.
   let best = null, bestScore = -Infinity;
+  const tdx = toward ? toward.x - passer.x : 0;
+  const tdy = toward ? toward.y - passer.y : 0;
+  const td = Math.hypot(tdx, tdy) || 1;
   for (const p of state.players) {
     if (p.team !== passer.team || p === passer) continue;
+    if (excludeGk && p.role === 'GK') continue;
     let nearestFoe = Infinity;
     for (const f of state.players) {
       if (f.team === passer.team) continue;
       nearestFoe = Math.min(nearestFoe, Math.hypot(f.x - p.x, f.y - p.y));
     }
     const forward = (p.x - passer.x) * (passer.team === 'home' ? 1 : -1);
-    const score = nearestFoe + forward * 0.35;
+    let score = nearestFoe + forward * 0.35;
+    if (toward) {
+      const px = p.x - passer.x, py = p.y - passer.y;
+      const pd = Math.hypot(px, py) || 1;
+      const align = (px * tdx + py * tdy) / (pd * td); // 1 = dead ahead of the click
+      score += Math.max(0, align) * 170;
+    }
     if (score > bestScore) { bestScore = score; best = p; }
   }
   if (!best) return null;
   return { player: best, tx: best.x + best.vx * leadSeconds, ty: best.y + best.vy * leadSeconds };
 }
 
-// J (or left-click): pass to the most open teammate, led ahead of his run.
-export function doPass(state, passer) {
+function playPass(state, passer, pick) {
   const ball = state.ball;
-  if (ball.owner !== passer) return false;
-  const pick = nearestTeammate(state, passer, 0.42);
-  if (!pick) return false;
   const dx = pick.tx - ball.x, dy = pick.ty - ball.y;
   const d = Math.hypot(dx, dy) || 1;
   const speed = Math.min(PASS_SPEED, Math.max(320, d * 1.7));
@@ -65,6 +77,24 @@ export function doPass(state, passer) {
   ball.targetLineT = 0.45;
   state.audio.kick(0.5);
   return true;
+}
+
+// J: pass to the most open teammate, led ahead of his run. The user's
+// own J passes `forUser` — his keeper is not a candidate (see above).
+export function doPass(state, passer, forUser) {
+  if (state.ball.owner !== passer) return false;
+  const pick = nearestTeammate(state, passer, 0.42, null, !!forUser);
+  if (!pick) return false;
+  return playPass(state, passer, pick);
+}
+
+// Left-click: pass toward the clicked point — the best-placed teammate
+// in that direction, which is what the click always promised (README).
+export function doPassToward(state, passer, tx, ty) {
+  if (state.ball.owner !== passer) return false;
+  const pick = nearestTeammate(state, passer, 0.42, { x: tx, y: ty }, true);
+  if (!pick) return false;
+  return playPass(state, passer, pick);
 }
 
 // The broadcast numbers for a shot, worked out at the moment it leaves
@@ -85,17 +115,31 @@ export function shotFigures(ball, shooter, power) {
   return { speedKmh, xg };
 }
 
+// Where a shot is aimed: slightly toward the far post. The USER's aim
+// is nudged by his mouse when it hovers over the pitch — a small assist,
+// never an auto-aim — and that blend lives here so the physics below
+// never reads input directly: the CPU's shots used to inherit the
+// user's cursor, which made the away team's finishing depend on where
+// the mouse happened to rest. main.js passes this for the user's shots
+// (and both renderers predict with it); the CPU shoots at the plain
+// far-post aim by passing nothing.
+export function shotAimY(state, shooter) {
+  let aimY = PITCH.y + PITCH.h / 2 + (shooter.team === 'home' ? -38 : 38);
+  const my = state.input && state.input.mouse ? state.input.mouse.y : -1;
+  if (my > PITCH.y && my < PITCH.y + PITCH.h) {
+    aimY = aimY * 0.6 + my * 0.4;
+  }
+  return aimY;
+}
+
 // K (or Space release): shoot at the opponent goal, the ball rising off the
 // turf so its shadow separates and the dotted flight trail reads at a glance.
-export function doShoot(state, shooter, power) {
+export function doShoot(state, shooter, power, aimY) {
   const ball = state.ball;
   if (ball.owner !== shooter) return false;
   const goalX = shooter.team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
-  // Aim slightly toward the far post, nudged by the mouse when it is held
-  // over the pitch — a small assist, never an auto-aim.
-  let aimY = PITCH.y + PITCH.h / 2 + (shooter.team === 'home' ? -38 : 38);
-  if (state.input.mouse.y > PITCH.y && state.input.mouse.y < PITCH.y + PITCH.h) {
-    aimY = aimY * 0.6 + state.input.mouse.y * 0.4;
+  if (aimY === undefined || aimY === null) {
+    aimY = PITCH.y + PITCH.h / 2 + (shooter.team === 'home' ? -38 : 38);
   }
   const dx = goalX - ball.x, dy = aimY - ball.y;
   const d = Math.hypot(dx, dy) || 1;
@@ -126,7 +170,13 @@ export function doTackle(state, tackler) {
   if (state.now < (tackler.tackleReady || 0)) return false;
   const carrier = ball.owner;
   if (Math.hypot(carrier.x - tackler.x, carrier.y - tackler.y) > TACKLE_RANGE + 8) return false;
-  tackler.tackleReady = state.now + 0.9;
+  tackler.tackleReady = state.now + TACKLE_COOLDOWN;
+  // The body tells the story: a tackle at full sprint is a slide, a
+  // standing one a lunge — the same poses the screenshot scenes use,
+  // because they are the game's own moves, not stage dressing.
+  const sliding = tackler.sprinting || Math.hypot(carrier.x - tackler.x, carrier.y - tackler.y) > 20;
+  tackler.pose = sliding ? 'slide' : 'lunge';
+  tackler.poseT = sliding ? 0.5 : 0.4;
   carrier.stagger = 0.45;
   // Pop the ball loose toward the side with the most space.
   const away = Math.atan2(ball.y - carrier.y, ball.x - carrier.x);
@@ -140,7 +190,7 @@ export function doTackle(state, tackler) {
 // Goal-line check FIRST (before the keeper can touch it): returns 'home'
 // when the away goal is breached, 'away' for the home goal, else null.
 export function goalCheck(ball) {
-  if (ball.z > 26) return null; // a ball still high over the line has not crossed it
+  if (ball.z > GOAL_Z_MAX) return null; // over the bar (config) has not crossed it
   if (ball.x < PITCH.x - GOAL_DEPTH && ball.y > GOAL_Y0 && ball.y < GOAL_Y1) return 'away';
   if (ball.x > PITCH.x + PITCH.w + GOAL_DEPTH && ball.y > GOAL_Y0 && ball.y < GOAL_Y1) return 'home';
   return null;
@@ -177,7 +227,10 @@ export function updateBall(state, dt) {
     ball.vz -= 900 * dt;
     ball.z += ball.vz * dt;
     if (ball.z <= 0) { ball.z = 0; ball.vz = 0; }
-    ball.trail.push({ x: ball.x, y: ball.y - ball.z });
+    // The trail stores the ball's real position, height included: each
+    // renderer turns {x, y, z} into its own projection (the 2D view
+    // subtracts z from the screen y, the 3D view raises the point).
+    ball.trail.push({ x: ball.x, y: ball.y, z: ball.z });
     if (ball.trail.length > 26) ball.trail.shift();
   } else if (ball.trail.length > 0) {
     ball.trail.shift();

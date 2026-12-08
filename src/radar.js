@@ -12,8 +12,8 @@ const PH = H - PAD_TOP - PAD_BOT; // 108
 
 export function createRadar(stage) {
   const el = document.createElement('canvas');
-  el.width = W; el.height = H;
-  el.style.cssText = `position:absolute; right:24px; bottom:44px; width:${W}px; height:${H}px;` +
+  el.width = W; el.height = H; // attribute size is the display size: index.html scopes its canvas rule to #game
+  el.style.cssText = 'position:absolute; right:24px; bottom:44px;' +
     'pointer-events:none; border-radius:8px; z-index:5;';
   stage.appendChild(el);
   const g = el.getContext('2d');
@@ -22,6 +22,9 @@ export function createRadar(stage) {
   const my = (y) => PAD_TOP + ((y - PITCH.y) / PITCH.h) * PH;
 
   function update(state) {
+    // Down at full time, with the rest of the broadcast furniture.
+    el.style.display = state.phase === 'fulltime' ? 'none' : 'block';
+    if (state.phase === 'fulltime') return;
     g.clearRect(0, 0, W, H);
     // Panel and label.
     g.fillStyle = 'rgba(8,16,28,0.74)';

@@ -24,7 +24,11 @@ export const PLAYER_R = 16;
 // floating forever, plus a minimum roll speed so it never crawls to a halt.
 export const BALL_FRICTION = 300; // px/s^2 linear decel
 export const BALL_MIN_ROLL = 55; // below this speed the ball stops dead
-export const BALL_MAX_SPEED = 900;
+// A shot counts when it crosses the goal plane no higher than this: the
+// 3D crossbar sits at 5 world units (50 px), so 44 is just under the bar.
+// (At 26, a full-power strike — apex ~38 — could fly the length of the
+// goal area still above the line and be ruled a goal kick: measured.)
+export const GOAL_Z_MAX = 44;
 
 export const TEAMS = {
   home: { key: 'home', name: 'COMETS', short: 'COM', color: '#e53238', dark: '#8f1d20', trim: '#ffffff', attack: 1 },
