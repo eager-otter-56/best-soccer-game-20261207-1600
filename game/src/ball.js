@@ -1,7 +1,7 @@
 // Ball physics and kicks: linear-ish friction with a minimum roll speed,
 // a pseudo-height (z) for rising shots, goal-line detection that runs
 // before any goalkeeper collision, and lead passes / tackles.
-import { BALL_FRICTION, BALL_MIN_ROLL, BALL_R, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, GOAL_CY, GOAL_Z_MAX, PASS_SPEED, PITCH, SHOT_SPEED, TACKLE_COOLDOWN, TACKLE_RANGE } from './config.js';
+import { BALL_FRICTION, BALL_MIN_ROLL, BALL_R, GOAL_DEPTH, GOAL_Y0, GOAL_Y1, GOAL_CY, GOAL_Z_MAX, PASS_SPEED, PITCH, PITCH_K, SHOT_SPEED, TACKLE_COOLDOWN, TACKLE_RANGE, TRAP_SPEED } from './config.js';
 import { pstatOf } from './ratings.js';
 
 export function createBall() {
@@ -86,7 +86,7 @@ function playPass(state, passer, pick) {
   const ball = state.ball;
   const dx = pick.tx - ball.x, dy = pick.ty - ball.y;
   const d = Math.hypot(dx, dy) || 1;
-  const speed = Math.min(PASS_SPEED, Math.max(320, d * 1.7));
+  const speed = Math.min(PASS_SPEED, Math.max(320 * PITCH_K, d * 1.7));
   ball.lastTouch = passer.team;
   filePass(state, passer.team, passer);
   // Remember who fed whom: if the receiver shoots at once, the goal
@@ -124,14 +124,14 @@ export function doPassToward(state, passer, tx, ty) {
 export function shotFigures(ball, shooter, power) {
   const goalX = shooter.team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
   const speedPx = SHOT_SPEED * power;
-  const speedKmh = Math.round(speedPx * 0.13);
+  const speedKmh = Math.round(speedPx * 0.13 / PITCH_K);
   const dGoal = Math.hypot(goalX - ball.x, GOAL_CY - ball.y);
   const a1 = Math.atan2(GOAL_Y0 - ball.y, goalX - ball.x);
   const a2 = Math.atan2(GOAL_Y1 - ball.y, goalX - ball.x);
   let angle = Math.abs(a2 - a1);
   if (angle > Math.PI) angle = Math.PI * 2 - angle;
   const xg = Math.max(0.01, Math.min(0.95,
-    0.9 * Math.exp(-dGoal / 620) * (0.35 + 0.65 * Math.min(1, angle / 0.5))));
+    0.9 * Math.exp(-dGoal / (620 * PITCH_K)) * (0.35 + 0.65 * Math.min(1, angle / 0.5))));
   return { speedKmh, xg };
 }
 
@@ -144,8 +144,12 @@ export function shotFigures(ball, shooter, power) {
 // (and both renderers predict with it); the CPU shoots at the plain
 // far-post aim by passing nothing.
 export function shotAimY(state, shooter) {
-  let aimY = PITCH.y + PITCH.h / 2 + (shooter.team === 'home' ? -38 : 38);
-  const my = state.input && state.input.mouse ? state.input.mouse.y : -1;
+  let aimY = PITCH.y + PITCH.h / 2 + (shooter.team === 'home' ? -38 : 38) * PITCH_K;
+  // The mouse arrives in canvas coordinates; input.js keeps a
+  // world-space copy (wy) for views whose canvas is not the world
+  // (the 2D REAL 11 view fits a bigger pitch onto the stage).
+  const mouse = state.input && state.input.mouse;
+  const my = mouse ? (mouse.wy !== undefined ? mouse.wy : mouse.y) : -1;
   if (my > PITCH.y && my < PITCH.y + PITCH.h) {
     aimY = aimY * 0.6 + my * 0.4;
   }
@@ -159,7 +163,7 @@ export function doShoot(state, shooter, power, aimY) {
   if (ball.owner !== shooter) return false;
   const goalX = shooter.team === 'home' ? PITCH.x + PITCH.w : PITCH.x;
   if (aimY === undefined || aimY === null) {
-    aimY = PITCH.y + PITCH.h / 2 + (shooter.team === 'home' ? -38 : 38);
+    aimY = PITCH.y + PITCH.h / 2 + (shooter.team === 'home' ? -38 : 38) * PITCH_K;
   }
   const dx = goalX - ball.x, dy = aimY - ball.y;
   const d = Math.hypot(dx, dy) || 1;
@@ -210,7 +214,7 @@ export function doTackle(state, tackler) {
   const away = Math.atan2(ball.y - carrier.y, ball.x - carrier.x);
   const dir = away + (Math.random() - 0.5) * 1.2;
   ball.lastTouch = tackler.team;
-  kickBall(state, ball, Math.cos(dir) * 260, Math.sin(dir) * 260, 0);
+  kickBall(state, ball, Math.cos(dir) * 260 * PITCH_K, Math.sin(dir) * 260 * PITCH_K, 0);
   state.audio.kick(0.35);
   return true;
 }
@@ -232,8 +236,8 @@ export function updateBall(state, dt) {
     // Dribble: the ball rides just ahead of its owner in his facing direction.
     const o = ball.owner;
     const fx = Math.cos(o.dir), fy = Math.sin(o.dir);
-    ball.x = o.x + fx * (BALL_R + 13);
-    ball.y = o.y + fy * (BALL_R + 13);
+    ball.x = o.x + fx * (BALL_R + 13 * PITCH_K);
+    ball.y = o.y + fy * (BALL_R + 13 * PITCH_K);
     ball.vx = o.vx; ball.vy = o.vy;
     ball.z = 0; ball.vz = 0;
     return;
@@ -275,7 +279,7 @@ export function updateBall(state, dt) {
       // his own outlet — that loop is what froze matches (see ai.js).
       if (p.role === 'GK' && state.now < (p.noCatchUntil || 0)) continue;
       const d = Math.hypot(p.x - ball.x, p.y - ball.y);
-      if (d < BALL_R + 15 && ballSpeed(ball) < 520) {
+      if (d < BALL_R + 15 * PITCH_K && ballSpeed(ball) < TRAP_SPEED) {
         ball.owner = p;
         ball.lastTouch = p.team;
         ball.vx = 0; ball.vy = 0; ball.z = 0; ball.vz = 0;

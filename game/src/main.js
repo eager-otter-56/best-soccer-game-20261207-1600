@@ -32,14 +32,14 @@
 // match record (ratings.js).
 // The physics never knows which renderer is watching: the 2D fallback
 // mirrors the same state the 3D view draws.
-import { VIEW_H, VIEW_W } from './config.js';
+import { PITCH_K, VIEW_H, VIEW_W } from './config.js';
 import { Input } from './input.js';
 import { AudioFX } from './audio.js';
 import { createMatch, restartMatch, updateMatch } from './match.js';
 import { doPass, doPassToward, doShoot, shotAimY, doTackle, updateBall } from './ball.js';
 import { autoSwitch, controlledPlayer, cycleControlled, movePlayerToward, updatePlayerTimers } from './players.js';
 import { updateAI } from './ai.js';
-import { render } from './render.js';
+import { render, screenToWorld } from './render.js';
 import { createRenderer3D } from './render3d.js';
 import { createRadar } from './radar.js';
 import { createBroadcast } from './broadcast.js';
@@ -72,6 +72,12 @@ const audio = new AudioFX();
 const state = createMatch(audio);
 const input = new Input(canvas);
 state.input = input;
+// The 2D view owns the canvas→world mapping (identity except in
+// REAL 11, whose pitch is fitted onto the stage): the click-pass and
+// the shot-aim assist read the world copy of the mouse (input.wx/wy).
+// The 3D view has no such mapping, so its mouse stays canvas-space,
+// as it always has.
+if (ctx) input.setMouseTransform(screenToWorld);
 // The radar is a DOM overlay on the stage, shared by both renderers;
 // created after the 3D HUD so it sits on top of it. The broadcast
 // graphics (LIVE, momentum, ticker) layer over that in turn.
@@ -160,9 +166,9 @@ if (shot) {
         // ball — to the best-placed teammate that way (ball.js), not
         // simply to the most open man wherever he happens to be.
         if (state.ball.owner === me) {
-          const dx = input.mouse.x - me.x, dy = input.mouse.y - me.y;
+          const dx = input.mouse.wx - me.x, dy = input.mouse.wy - me.y;
           const d = Math.hypot(dx, dy) || 1;
-          if (d > 40) doPassToward(state, me, input.mouse.x, input.mouse.y);
+          if (d > 40 * PITCH_K) doPassToward(state, me, input.mouse.wx, input.mouse.wy);
         }
       }
       // Space: hold to charge the shot, release to shoot.
